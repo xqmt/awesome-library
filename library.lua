@@ -20,9 +20,11 @@ local Library = {
 	TweenTime = 0.3,
 	RainbowSpeed = 0.002,
 	NotifyPosition = "Top Center",
+	GlowEnabled = true,
 	Open = true,
 	_Keybinds = {},
 	_Rainbows = {},
+	_GlowUpdaters = {},
 	_Popup = nil,
 	_Drag = nil,
 	_Listening = nil,
@@ -42,6 +44,20 @@ local Theme = {
 	Placeholder = Color3.fromHex("82828c"),
 }
 Library.Theme = Theme
+
+local ThemeKeys = {
+	"Accent",
+	"Background",
+	"Base",
+	"Outline",
+	"Inline",
+	"Text",
+	"TextDim",
+	"TextTab",
+	"Title",
+	"Risky",
+	"Placeholder",
+}
 
 local function IsMobile()
 	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
@@ -106,6 +122,18 @@ function Library:SetTheme(Key, Color)
 	end
 end
 
+function Library:RefreshGlows()
+	for _, Fn in self._GlowUpdaters do
+		pcall(Fn)
+	end
+end
+
+function Library:SetGlowEnabled(Enabled)
+	self.GlowEnabled = Enabled == true
+	self.Flags["GlowEnabled"] = self.GlowEnabled
+	self:RefreshGlows()
+end
+
 local OrderN = 0
 local function NextOrder() OrderN += 1; return OrderN end
 
@@ -139,27 +167,48 @@ local function Tween(I, T, Props, Style, Dir)
 	return Tw
 end
 
-local function MakeGlow(Parent, ZIndex, Padding, ThemeKey, Transparency)
+local function MakeGlow(Parent, ZIndex, Padding, ThemeKey, Transparency, IsActiveFn)
 	local Pad = Padding or 10
+	local BaseTrans = Transparency or 0.72
+	local Key = ThemeKey or "Accent"
 	local Glow = New("ImageLabel", {
 		Name = "Glow",
 		Image = "rbxassetid://18245826428",
 		ScaleType = Enum.ScaleType.Slice,
 		SliceCenter = Rect.new(Vector2.new(21, 21), Vector2.new(79, 79)),
 		BackgroundTransparency = 1,
-		ImageColor3 = ThemeKey and Theme[ThemeKey] or Theme.Accent,
-		ImageTransparency = Transparency or 0.72,
+		ImageColor3 = GlowOf(Theme[Key] or Theme.Accent),
+		ImageTransparency = BaseTrans,
 		Position = UDim2.new(0, -Pad, 0, -Pad),
 		Size = UDim2.new(1, Pad * 2, 1, Pad * 2),
 		ZIndex = ZIndex or math.max(1, (Parent.ZIndex or 2) - 1),
 		Parent = Parent,
 	})
-	if ThemeKey then
-		Bind(ThemeKey, function(C)
-			Glow.ImageColor3 = GlowOf(C)
-		end)
+
+	local function ApplyGlow()
+		local Active = IsActiveFn and IsActiveFn() or true
+		local Enabled = Library.GlowEnabled and Active
+		Glow.Visible = Enabled
+		Glow.ImageColor3 = GlowOf(Theme[Key] or Theme.Accent)
+		Glow.ImageTransparency = Enabled and BaseTrans or 1
 	end
-	return Glow
+
+	Bind(Key, function() ApplyGlow() end)
+	table.insert(Library._GlowUpdaters, ApplyGlow)
+	ApplyGlow()
+
+	return Glow, function(NewTrans, Instant)
+		BaseTrans = NewTrans
+		local Active = IsActiveFn and IsActiveFn() or true
+		local Enabled = Library.GlowEnabled and Active
+		Glow.Visible = Enabled
+		local Target = Enabled and BaseTrans or 1
+		if Instant then
+			Glow.ImageTransparency = Target
+		else
+			Tween(Glow, 0.14, { ImageTransparency = Target })
+		end
+	end
 end
 
 local function VGrad(Frame, Top, Bottom)
@@ -486,7 +535,7 @@ local function MakeColor(Parent, Opts, Flag)
 	local Popup
 	local Wrap = New("Frame", { Size = UDim2.fromOffset(22, 17), BackgroundTransparency = 1, LayoutOrder = NextOrder(), Parent = Parent })
 	local Btn, Fill = Box(Wrap, UDim2.new(), UDim2.fromOffset(20, 17), { "Inline", "Outline" }, "TextButton")
-	local PickerGlow = MakeGlow(Btn, 0, 7, nil, 0.65)
+	local PickerGlow, SetPickerGlow = MakeGlow(Btn, 0, 7, nil, 0.65)
 
 	local function Get() return Color3.fromHSV(H, S, V) end
 	local function Paint()
@@ -494,7 +543,7 @@ local function MakeColor(Parent, Opts, Flag)
 		VGrad(Fill, Mul(C, 0.9), Mul(C, 0.36))
 		if PickerGlow then
 			PickerGlow.ImageColor3 = GlowOf(C)
-			PickerGlow.ImageTransparency = HasAlpha and (0.62 + (1 - Alpha) * 0.33) or 0.65
+			SetPickerGlow(HasAlpha and (0.62 + (1 - Alpha) * 0.33) or 0.65, true)
 		end
 		if Popup then Popup() end
 	end
@@ -677,7 +726,7 @@ function Section:Toggle(Opts)
 	local Holder = self:_Holder(22)
 	local Hit = New("TextButton", { Size = UDim2.fromScale(1, 1), Parent = Holder })
 	local _, Chk = Box(Holder, UDim2.new(0, 0, 0.5, -7), UDim2.fromOffset(14, 14), { "Inline", "Outline" })
-	local ToggleGlow = MakeGlow(Chk, 0, 9, "Accent", State and 0.72 or 1)
+	local _, SetToggleGlow = MakeGlow(Chk, 0, 9, "Accent", 0.72, function() return State end)
 	local Lbl = New("TextLabel", { Position = UDim2.fromOffset(20, 0), Size = UDim2.new(1, -20, 1, 0), Text = Name, TextXAlignment = Enum.TextXAlignment.Left, Parent = Holder })
 	local Add = Addons(Holder)
 
@@ -689,11 +738,10 @@ function Section:Toggle(Opts)
 		if Hover and not State then Off = Off:Lerp(On, 0.35) end
 		if Instant then
 			Lbl.TextColor3 = State and On or Off
-			ToggleGlow.ImageTransparency = State and 0.72 or 1
 		else
 			Tween(Lbl, Library.TweenTime * 0.4, { TextColor3 = State and On or Off })
-			Tween(ToggleGlow, 0.14, { ImageTransparency = State and 0.72 or 1 })
 		end
+		SetToggleGlow(0.72, Instant)
 	end
 
 	Bind("*", function() Render(true) end)
@@ -751,7 +799,10 @@ function Section:Slider(Opts)
 	local Bar, Fill = Box(Holder, UDim2.fromOffset(0, 17), UDim2.new(1, 0, 0, 14), { "Inline", "Outline" }, "TextButton")
 	Bind("Background", function(C) Fill.BackgroundColor3 = Mul(C, 0.8) end)
 	local Prog = New("Frame", { Size = UDim2.fromScale(0, 1), Parent = Fill })
-	local SliderGlow = MakeGlow(Prog, 0, 9, "Accent", 0.72)
+	local SliderGlow = MakeGlow(Prog, 0, 9, "Accent", 0.72, function()
+		local P = Max == Min and 0 or (Value - Min) / (Max - Min)
+		return P > 0.001
+	end)
 	AccentFill(Prog)
 	local ValLbl = New("TextLabel", { Size = UDim2.fromScale(1, 1), TextStrokeTransparency = 0.5, ZIndex = 2, Parent = Fill })
 	Bind("Text", function(C) ValLbl.TextColor3 = C end)
@@ -760,7 +811,7 @@ function Section:Slider(Opts)
 	local function Fmt(V) return (Dec > 0 and string.format("%." .. Dec .. "f", V) or tostring(math.floor(V + 0.5))) .. Suffix end
 	local function Render(Instant)
 		local P = Max == Min and 0 or (Value - Min) / (Max - Min)
-		SliderGlow.Visible = P > 0.001
+		SliderGlow.Visible = Library.GlowEnabled and (P > 0.001)
 		if Instant then Prog.Size = UDim2.fromScale(P, 1) else Tween(Prog, 0.08, { Size = UDim2.fromScale(P, 1) }) end
 		ValLbl.Text = Fmt(Value)
 	end
@@ -1302,7 +1353,7 @@ function Library:Window(Opts)
 		Phase = (Phase + Dt * Speed) % 1
 		local AW, AH = Main.AbsoluteSize.X, Main.AbsoluteSize.Y
 		local Per = 2 * (AW + AH)
-		local Base, Glow = Theme.Inline, GlowOf(Theme.Accent)
+		local Base, Glow = Theme.Inline, (Library.GlowEnabled and GlowOf(Theme.Accent) or Theme.Inline)
 		local Centers = {}
 		for I, O in Comets do Centers[I] = ((Phase + O) % 1) * Per end
 		local function Seq(Map)
@@ -1311,11 +1362,13 @@ function Library:Window(Opts)
 				local T = I / 19
 				local P = Map(T)
 				local Best = 0
-				for _, C in Centers do
-					local D = math.abs(P - C)
-					D = math.min(D, Per - D)
-					local V = D <= 42 and 1 or (D < 122 and 1 - (D - 42) / 80 or 0)
-					if V > Best then Best = V end
+				if Library.GlowEnabled then
+					for _, C in Centers do
+						local D = math.abs(P - C)
+						D = math.min(D, Per - D)
+						local V = D <= 42 and 1 or (D < 122 and 1 - (D - 42) / 80 or 0)
+						if V > Best then Best = V end
+					end
 				end
 				K[I + 1] = ColorSequenceKeypoint.new(T, Base:Lerp(Glow, Best))
 			end
@@ -1381,7 +1434,6 @@ function Library:Window(Opts)
 		end
 	end
 
-	-- Resizable grip (มุมขวาล่าง) กลมกลืนกับพื้นหลังและรองรับทั้ง Mouse / Touch
 	if Opts.Resizable ~= false then
 		local MinSz = Opts.MinSize or Vector2.new(420, 340)
 		local MaxSz = Opts.MaxSize or Vector2.new(1280, 960)
@@ -1425,7 +1477,6 @@ function Library:Window(Opts)
 		end)
 	end
 
-	-- Mobile Toggle ซ้ายบน (ไม่ทับปุ่ม Roblox, ใช้กรอบ/ฟอนต์เดียวกับ UI หลัก และมี line gradient topbar บาง)
 	if Opts.MobileToggle == true or (Opts.MobileToggle == nil and IsMobile()) then
 		local TogglePos = Opts.MobileTogglePos or UDim2.fromOffset(10, 56)
 		local ToggleOuter, ToggleFill = Box(Gui, TogglePos, UDim2.fromOffset(72, 26), { "Outline", "Inline" }, "Frame")
@@ -1764,6 +1815,9 @@ function Library:SettingsTab(Win, Opts)
 	local Keylist = self:KeybindList()
 	UI:Toggle({ Name = "Show Watermark", Flag = "ShowWatermark", Default = true, Callback = function(V) Watermark:SetVisible(V) end })
 	UI:Toggle({ Name = "Show Keybind List", Flag = "ShowKeybindList", Default = true, Callback = function(V) Keylist:SetVisible(V) end })
+	UI:Toggle({ Name = "Glow", Flag = "GlowEnabled", Default = self.GlowEnabled, Callback = function(V)
+		self:SetGlowEnabled(V)
+	end })
 	UI:Dropdown({ Name = "Notification Position", Flag = "NotificationPosition", Default = self.NotifyPosition,
 		Options = { "Top Center", "Top Left", "Top Right", "Bottom Center", "Bottom Left", "Bottom Right" },
 		Callback = function(V) self.NotifyPosition = V end })
@@ -1775,9 +1829,13 @@ function Library:SettingsTab(Win, Opts)
 	UI:Toggle({ Name = "Anti AFK Kick", Flag = "AntiAFK" })
 	UI:Toggle({ Name = "Show ESP Preview", Flag = "ShowESPPreview", Callback = Opts.OnESPPreview })
 	UI:Separator()
-	for _, Pair in { { "Accent Color", "Accent" }, { "Background Color", "Background" }, { "Base Color", "Base" }, { "Outline Color", "Outline" }, { "Text Color", "Text" } } do
-		UI:Colorpicker({ Name = Pair[1], Flag = "Theme_" .. Pair[2], Default = Theme[Pair[2]],
-			Callback = function(C) self:SetTheme(Pair[2], C) end })
+	for _, Key in ThemeKeys do
+		UI:Colorpicker({
+			Name = Key .. " Color",
+			Flag = "Theme_" .. Key,
+			Default = Theme[Key],
+			Callback = function(C) self:SetTheme(Key, C) end,
+		})
 	end
 	pcall(function()
 		local VirtualUser = cloneref(game:GetService("VirtualUser"))
