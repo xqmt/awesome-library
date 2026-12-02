@@ -21,7 +21,7 @@ local Camera = Workspace.CurrentCamera
 -- -------------------------------------------------------------------------
 -- [1] LOAD LIBRARY
 -- -------------------------------------------------------------------------
-local LIBRARY_URL = "https://raw.githubusercontent.com/YOUR_USERNAME/YOUR_REPO/main/neuro_library.lua"
+local LIBRARY_URL = "https://raw.githubusercontent.com/xqmt/awesome-library/refs/heads/main/library.lua"
 
 local Library
 local Success, ErrorMsg = pcall(function()
