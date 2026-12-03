@@ -749,17 +749,18 @@ function Section:Slider(Opts)
 	local Lbl = Label(Holder, Name)
 	Bind("Text", function(C) Lbl.TextColor3 = C end)
 	local Bar, Fill = Box(Holder, UDim2.fromOffset(0, 17), UDim2.new(1, 0, 0, 14), { "Inline", "Outline" }, "TextButton")
-	Fill.ClipsDescendants = true
 	Bind("Background", function(C) Fill.BackgroundColor3 = Mul(C, 0.8) end)
-	local Prog = New("Frame", { Size = UDim2.fromScale(0, 1), ZIndex = 1, Parent = Fill })
+	local Prog = New("Frame", { Size = UDim2.fromScale(0, 1), Parent = Fill })
+	local SliderGlow = MakeGlow(Prog, 0, 9, "Accent", 0.72)
 	AccentFill(Prog)
-	local ValLbl = New("TextLabel", { Size = UDim2.fromScale(1, 1), TextStrokeTransparency = 0.75, ZIndex = 2, Parent = Fill })
+	local ValLbl = New("TextLabel", { Size = UDim2.fromScale(1, 1), TextStrokeTransparency = 0.5, ZIndex = 2, Parent = Fill })
 	Bind("Text", function(C) ValLbl.TextColor3 = C end)
 
 	local function Round(V) local M = 10 ^ Dec; return math.floor(V * M + 0.5) / M end
 	local function Fmt(V) return (Dec > 0 and string.format("%." .. Dec .. "f", V) or tostring(math.floor(V + 0.5))) .. Suffix end
 	local function Render(Instant)
-		local P = Max == Min and 0 or math.clamp((Value - Min) / (Max - Min), 0, 1)
+		local P = Max == Min and 0 or (Value - Min) / (Max - Min)
+		SliderGlow.Visible = P > 0.001
 		if Instant then Prog.Size = UDim2.fromScale(P, 1) else Tween(Prog, 0.08, { Size = UDim2.fromScale(P, 1) }) end
 		ValLbl.Text = Fmt(Value)
 	end
