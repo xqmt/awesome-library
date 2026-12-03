@@ -273,7 +273,7 @@ New("UIPadding", {
 	PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = NotifyHolder,
 })
 local NotifyLayout = New("UIListLayout", {
-	Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder,
 	HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = NotifyHolder,
 })
 
@@ -1273,12 +1273,24 @@ Window.__index = Window
 function Library:Window(Opts)
 	Opts = Opts or {}
 	local W, H = Opts.Width or 564, Opts.Height or 694
-	local Win = setmetatable({ Tabs = {}, Searchables = {}, Library = self, Opts = Opts }, Window)
+	local Win = setmetatable({ Tabs = {}, Searchables = {}, Library = self, Opts = Opts, _VisToken = 0 }, Window)
 	self.Window = Win
 
+	local Root = New("CanvasGroup", {
+		Name = "Main",
+		Size = UDim2.fromOffset(W, H),
+		Position = UDim2.new(0.5, -math.floor(W / 2), 0.5, -math.floor(H / 2)),
+		BackgroundTransparency = 1,
+		GroupTransparency = 0,
+		Parent = Gui,
+	})
+	Win.Root = Root
+
 	local Main = New("Frame", {
-		Name = "Main", Size = UDim2.fromOffset(W, H),
-		Position = UDim2.new(0.5, -math.floor(W / 2), 0.5, -math.floor(H / 2)), Parent = Gui,
+		Name = "Frame",
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.new(),
+		Parent = Root,
 	})
 	Bind("Inline", function(C) Main.BackgroundColor3 = C end)
 
@@ -1298,7 +1310,7 @@ function Library:Window(Opts)
 	local Phase, Speed = 0.26, Opts.BorderSpeed or 0.035
 	local Comets = { 0, 0.145, 0.5, 0.645 }
 	Library:Connect(RunService.RenderStepped, function(Dt)
-		if not Main.Visible then return end
+		if not Root.Visible then return end
 		Phase = (Phase + Dt * Speed) % 1
 		local AW, AH = Main.AbsoluteSize.X, Main.AbsoluteSize.Y
 		local Per = 2 * (AW + AH)
@@ -1339,10 +1351,10 @@ function Library:Window(Opts)
 		local T = I.UserInputType
 		if T ~= Enum.UserInputType.MouseButton1 and T ~= Enum.UserInputType.Touch then return end
 		Library:ClosePopup()
-		local Start, Orig = UserInputService:GetMouseLocation(), Main.Position
+		local Start, Orig = UserInputService:GetMouseLocation(), Root.Position
 		Library._Drag = function()
 			local D = UserInputService:GetMouseLocation() - Start
-			Main.Position = UDim2.new(Orig.X.Scale, Orig.X.Offset + D.X, Orig.Y.Scale, Orig.Y.Offset + D.Y)
+			Root.Position = UDim2.new(Orig.X.Scale, Orig.X.Offset + D.X, Orig.Y.Scale, Orig.Y.Offset + D.Y)
 		end
 	end)
 
@@ -1418,7 +1430,7 @@ function Library:Window(Opts)
 				local Delta = CurPos - StartPos
 				local NW = math.clamp(StartSize.X + Delta.X, MinSz.X, MaxSz.X)
 				local NH = math.clamp(StartSize.Y + Delta.Y, MinSz.Y, MaxSz.Y)
-				Main.Size = UDim2.fromOffset(NW, NH)
+				Root.Size = UDim2.fromOffset(NW, NH)
 				Win:_LayoutTabs()
 			end
 		end)
@@ -1447,12 +1459,11 @@ function Library:Window(Opts)
 			ZIndex = 77,
 			Parent = ToggleFill,
 		})
-		Bind("*", function()
-			ToggleBtn.TextColor3 = Main.Visible and Theme.Accent or Theme.Text
-		end)
-		Main:GetPropertyChangedSignal("Visible"):Connect(function()
-			ToggleBtn.TextColor3 = Main.Visible and Theme.Accent or Theme.Text
-		end)
+		local function SyncToggleColor()
+			ToggleBtn.TextColor3 = Library.Open and Theme.Accent or Theme.Text
+		end
+		Bind("*", SyncToggleColor)
+		Win._SyncToggle = SyncToggleColor
 
 		local DragStart, OrigPos, Moved = nil, nil, false
 		ToggleBtn.InputBegan:Connect(function(I)
@@ -1552,13 +1563,39 @@ function Window:Tab(Opts)
 end
 
 function Window:SetVisible(V)
-	self.Main.Visible = V
+	V = V == true
 	Library.Open = V
+	if self._SyncToggle then self._SyncToggle() end
 	if not V then Library:ClosePopup() end
+
+	self._VisToken += 1
+	local Token = self._VisToken
+	local Root = self.Root
+	if not Root then return end
+
+	local Dur = math.max(0.14, (Library.TweenTime or 0.3) * 0.9)
+	local BasePos = Root.Position
+
+	if V then
+		Root.Visible = true
+		Root.GroupTransparency = 1
+		local StartPos = UDim2.new(BasePos.X.Scale, BasePos.X.Offset, BasePos.Y.Scale, BasePos.Y.Offset + 10)
+		Root.Position = StartPos
+		Tween(Root, Dur, { GroupTransparency = 0, Position = BasePos }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+	else
+		local EndPos = UDim2.new(BasePos.X.Scale, BasePos.X.Offset, BasePos.Y.Scale, BasePos.Y.Offset + 8)
+		Tween(Root, Dur * 0.85, { GroupTransparency = 1, Position = EndPos }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.delay(Dur * 0.85 + 0.01, function()
+			if self._VisToken == Token and not Library.Open and Root.Parent then
+				Root.Visible = false
+				Root.Position = BasePos
+			end
+		end)
+	end
 end
 
 function Library:Toggle()
-	if self.Window then self.Window:SetVisible(not self.Window.Main.Visible) end
+	if self.Window then self.Window:SetVisible(not self.Open) end
 end
 
 function Library:Unload()
@@ -1593,14 +1630,54 @@ local NotifyAlign = {
 }
 
 function Library:Notify(Text, Time, Color)
-	Time = Time or 3
+	Time = math.max(0.4, Time or 3)
 	local A = NotifyAlign[self.NotifyPosition] or NotifyAlign["Top Center"]
 	NotifyLayout.HorizontalAlignment, NotifyLayout.VerticalAlignment = A[1], A[2]
-	local O, F, I = FloatBox(NotifyHolder, NextOrder())
-	New("TextLabel", { AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 14), Text = tostring(Text), TextColor3 = Color or Theme.Text, Parent = F })
-	local Bar = New("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Theme.Accent, ZIndex = 2, Parent = I })
+
+	local Wrap = New("CanvasGroup", {
+		AutomaticSize = Enum.AutomaticSize.XY,
+		Size = UDim2.new(),
+		BackgroundTransparency = 1,
+		GroupTransparency = 1,
+		LayoutOrder = NextOrder(),
+		Parent = NotifyHolder,
+	})
+
+	local O, F, I = FloatBox(Wrap, 0)
+	O.AutomaticSize = Enum.AutomaticSize.XY
+	O.Size = UDim2.new()
+
+	New("TextLabel", {
+		AutomaticSize = Enum.AutomaticSize.XY,
+		Size = UDim2.fromOffset(0, 14),
+		Text = tostring(Text),
+		TextColor3 = Color or Theme.Text,
+		Parent = F,
+	})
+
+	local Bar = New("Frame", {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = Theme.Accent,
+		ZIndex = 2,
+		Parent = I,
+	})
+
+	local FadeIn = math.clamp((Library.TweenTime or 0.3) * 0.85, 0.14, Time * 0.35)
+	local FadeOut = math.clamp((Library.TweenTime or 0.3) * 1.1, 0.18, Time * 0.45)
+	local HoldTime = math.max(0.05, Time - FadeIn - FadeOut)
+
+	Tween(Wrap, FadeIn, { GroupTransparency = 0 }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 	Tween(Bar, Time, { Size = UDim2.new(0, 0, 0, 1) }, Enum.EasingStyle.Linear)
-	task.delay(Time, function() O:Destroy() end)
+
+	task.delay(FadeIn + HoldTime, function()
+		if not Wrap or not Wrap.Parent then return end
+		Tween(Wrap, FadeOut, { GroupTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.delay(FadeOut + 0.03, function()
+			if Wrap and Wrap.Parent then Wrap:Destroy() end
+		end)
+	end)
 end
 
 function Library:Watermark(Opts)
