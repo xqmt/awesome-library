@@ -477,12 +477,14 @@ local function MakeKeybind(Parent, Opts, Flag, Name, Handler)
 end
 
 local function MakeColor(Parent, Opts, Flag)
+	Opts = Opts or {}
 	local Obj = { Type = "Colorpicker" }
 	local H, S, V = (Opts.Default or Color3.new(1, 1, 1)):ToHSV()
 	local HasAlpha = Opts.Alpha ~= nil
 	local Alpha = Opts.Alpha or 1
 	local Rainbow = false
 	local Callback = Opts.Callback or function() end
+	local TitleText = tostring(Opts.Title or Opts.Name or Flag or "Color")
 	local Popup
 	local Wrap = New("Frame", { Size = UDim2.fromOffset(22, 17), BackgroundTransparency = 1, LayoutOrder = NextOrder(), Parent = Parent })
 	local Btn, Fill = Box(Wrap, UDim2.new(), UDim2.fromOffset(20, 17), { "Inline", "Outline" }, "TextButton")
@@ -509,6 +511,10 @@ local function MakeColor(Parent, Opts, Flag)
 		if type(A) == "number" then Alpha = A end
 		Changed()
 	end
+	function Obj:SetTitle(T)
+		TitleText = tostring(T or "Color")
+		if Popup then Popup() end
+	end
 	function Obj:SetRainbow(On) Rainbow = On == true; if Popup then Popup() end end
 	function Obj:Serialize() return { Hex = Get():ToHex(), Alpha = Alpha, Rainbow = Rainbow } end
 	function Obj:Deserialize(D)
@@ -523,7 +529,12 @@ local function MakeColor(Parent, Opts, Flag)
 	end)
 	local function Open()
 		if Library._Popup and Library._Popup.Owner == Btn and not Library._Popup.Closing then Library:ClosePopup() return end
-		local Y0 = HasAlpha and 184 or 166
+		local TopH = 20
+		local PadY = 6
+		local SvH = 144
+		local SvTop = TopH + PadY
+		local AlphaTop = SvTop + SvH + 6
+		local Y0 = HasAlpha and (AlphaTop + 12 + 6) or (SvTop + SvH + 6)
 		local PW, PH = 188, Y0 + 19 + 6 + 4
 		local A = Btn.AbsolutePosition - Overlay.AbsolutePosition
 		local VP = Overlay.AbsoluteSize
@@ -531,16 +542,34 @@ local function MakeColor(Parent, Opts, Flag)
 		local Y = math.clamp(A.Y, 0, VP.Y - PH)
 		local P, PF = Box(Overlay, UDim2.fromOffset(X, Y), UDim2.fromOffset(PW, PH), { "Outline", "Inline" }, "Frame", true)
 		PF.BackgroundColor3 = Theme.Base
-		local Line = New("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Theme.Accent, Parent = PF })
+
+		local Line = New("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Theme.Accent, ZIndex = 3, Parent = PF })
 		New("UIGradient", { Transparency = EdgeFade, Parent = Line })
-		local SVO, SVF = Box(PF, UDim2.fromOffset(6, 8), UDim2.fromOffset(152, 152), { "Inline", "Outline" }, "TextButton", true)
+		Bind("Accent", function(C) Line.BackgroundColor3 = C end)
+
+		local Header = New("Frame", { Size = UDim2.new(1, 0, 0, TopH), BackgroundTransparency = 1, ZIndex = 2, Parent = PF })
+		local TitleLbl = New("TextLabel", {
+			Position = UDim2.fromOffset(6, 1),
+			Size = UDim2.new(1, -12, 1, -1),
+			Text = TitleText,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 3,
+			Parent = Header,
+		})
+		Bind("Text", function(C) TitleLbl.TextColor3 = C end)
+
+		local Sep = New("Frame", { Position = UDim2.fromOffset(0, TopH), Size = UDim2.new(1, 0, 0, 1), ZIndex = 2, Parent = PF })
+		Bind("Outline", function(C) Sep.BackgroundColor3 = C end)
+
+		local SVO, SVF = Box(PF, UDim2.fromOffset(6, SvTop), UDim2.fromOffset(152, SvH), { "Inline", "Outline" }, "TextButton", true)
 		local Wh = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), Parent = SVF })
 		New("UIGradient", { Transparency = NumberSequence.new(0, 1), Parent = Wh })
 		local Bk = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), Parent = SVF })
 		New("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(1, 0), Parent = Bk })
 		local SVC = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(4, 4), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 2, Parent = SVF })
 		New("UIStroke", { Color = Color3.new(0, 0, 0), Parent = SVC })
-		local HO, HF = Box(PF, UDim2.fromOffset(164, 8), UDim2.fromOffset(14, 152), { "Inline", "Outline" }, "TextButton", true)
+		local HO, HF = Box(PF, UDim2.fromOffset(164, SvTop), UDim2.fromOffset(14, SvH), { "Inline", "Outline" }, "TextButton", true)
 		HF.BackgroundColor3 = Color3.new(1, 1, 1)
 		local Keys = {}
 		for I = 0, 6 do Keys[#Keys + 1] = ColorSequenceKeypoint.new(I / 6, Color3.fromHSV(I / 6, 1, 1)) end
@@ -549,7 +578,7 @@ local function MakeColor(Parent, Opts, Flag)
 		New("UIStroke", { Color = Color3.new(0, 0, 0), Parent = HC })
 		local AO, AF, AOv, AC
 		if HasAlpha then
-			AO, AF = Box(PF, UDim2.fromOffset(6, 166), UDim2.fromOffset(172, 12), { "Inline", "Outline" }, "TextButton", true)
+			AO, AF = Box(PF, UDim2.fromOffset(6, AlphaTop), UDim2.fromOffset(172, 12), { "Inline", "Outline" }, "TextButton", true)
 			AF.BackgroundColor3 = Theme.Background
 			AOv = New("Frame", { Size = UDim2.fromScale(1, 1), Parent = AF })
 			New("UIGradient", { Transparency = NumberSequence.new(1, 0), Parent = AOv })
@@ -565,6 +594,7 @@ local function MakeColor(Parent, Opts, Flag)
 		local RBL = New("TextLabel", { Position = UDim2.fromOffset(19, 0), Size = UDim2.new(1, -19, 1, 0), Text = "Rainbow", TextXAlignment = Enum.TextXAlignment.Left, Parent = RB })
 		Popup = function()
 			local C = Get()
+			TitleLbl.Text = TitleText
 			SVF.BackgroundColor3 = Color3.fromHSV(H, 1, 1)
 			SVC.Position = UDim2.fromScale(S, 1 - V)
 			HC.Position = UDim2.fromScale(0, H)
@@ -1016,7 +1046,7 @@ end
 
 function Section:Colorpicker(Opts)
 	Opts = Opts or {}
-	local Name = Opts.Name or "Color"
+	local Name = Opts.Name or Opts.Title or "Color"
 	local Holder = self:_Holder(22)
 	local Lbl = New("TextLabel", { Position = UDim2.fromOffset(20, 0), Size = UDim2.new(1, -20, 1, 0), Text = Name, TextXAlignment = Enum.TextXAlignment.Left, Parent = Holder })
 	Bind("TextDim", function(C) Lbl.TextColor3 = C end)
