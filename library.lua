@@ -1,3 +1,4 @@
+
 --!nocheck
 local cloneref = cloneref or function(I) return I end
 local Players = cloneref(game:GetService("Players"))
@@ -8,19 +9,14 @@ local HttpService = cloneref(game:GetService("HttpService"))
 local TeleportService = cloneref(game:GetService("TeleportService"))
 local CoreGui = cloneref(game:GetService("CoreGui"))
 local Stats = cloneref(game:GetService("Stats"))
-local Lighting = cloneref(game:GetService("Lighting"))
-local Workspace = cloneref(game:GetService("Workspace"))
 local LocalPlayer = Players.LocalPlayer
 
 local Library = {
 	Flags = {},
 	Options = {},
 	Connections = {},
-	Presets = {},
 	Folder = "neuro.net",
 	ConfigFolder = "neuro.net/configs",
-	PresetFolder = "neuro.net/presets",
-	CacheFolder = "neuro.net/cache",
 	MenuKey = Enum.KeyCode.RightShift,
 	TweenTime = 0.3,
 	RainbowSpeed = 0.002,
@@ -31,7 +27,6 @@ local Library = {
 	_Popup = nil,
 	_Drag = nil,
 	_Listening = nil,
-	_Hooks = {},
 }
 
 local Theme = {
@@ -49,61 +44,6 @@ local Theme = {
 }
 Library.Theme = Theme
 
-Library.Presets = {
-	["Neuro Default"] = {
-		Accent = "b9d0fa",
-		Background = "141419",
-		Base = "1a1a20",
-		Outline = "26262d",
-		Inline = "0c0c10",
-		Text = "c8c8d0",
-		TextDim = "727278",
-		TextTab = "6e6e75",
-		Title = "d7d7d7",
-		Risky = "de5252",
-		Placeholder = "82828c",
-	},
-	["Sakura Glass"] = {
-		Accent = "ffb7c5",
-		Background = "151116",
-		Base = "1d1720",
-		Outline = "312536",
-		Inline = "0d0a0e",
-		Text = "e4d7e8",
-		TextDim = "8c7b91",
-		TextTab = "7d6c82",
-		Title = "ffd6e0",
-		Risky = "eb5e7c",
-		Placeholder = "9a88a0",
-	},
-	["Obsidian Ice"] = {
-		Accent = "8cb0ff",
-		Background = "10141c",
-		Base = "161c28",
-		Outline = "232d3f",
-		Inline = "090c12",
-		Text = "cbd6ea",
-		TextDim = "6e7c96",
-		TextTab = "64728c",
-		Title = "e2ecff",
-		Risky = "e05d67",
-		Placeholder = "7c8ba6",
-	},
-	["Vanta Noir"] = {
-		Accent = "d8d8e0",
-		Background = "0a0a0c",
-		Base = "111114",
-		Outline = "222228",
-		Inline = "050506",
-		Text = "d4d4dc",
-		TextDim = "6a6a74",
-		TextTab = "5e5e68",
-		Title = "f2f2f7",
-		Risky = "d94e4e",
-		Placeholder = "7b7b86",
-	},
-}
-
 local function IsMobile()
 	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 end
@@ -113,59 +53,23 @@ local function Try(Fn, ...)
 	return pcall(Fn, ...)
 end
 
-local function EnsureFolders()
-	for _, Dir in ipairs({ Library.Folder, Library.ConfigFolder, Library.PresetFolder, Library.CacheFolder }) do
-		pcall(function()
-			if isfolder and makefolder and not isfolder(Dir) then
-				makefolder(Dir)
-			end
-		end)
-	end
-end
-EnsureFolders()
-
-local function SafeReadFile(Path)
-	local Ok, Res = pcall(function()
-		if isfile and readfile and isfile(Path) then
-			return readfile(Path)
-		end
-		return nil
-	end)
-	return Ok and Res or nil
-end
-
-local function SafeWriteFile(Path, Content)
-	return pcall(function()
-		if writefile then
-			writefile(Path, Content)
-		end
-	end)
-end
-
-local function SafeDeleteFile(Path)
-	return pcall(function()
-		if isfile and delfile and isfile(Path) then
-			delfile(Path)
-		end
-	end)
-end
+pcall(function()
+	if not isfolder(Library.Folder) then makefolder(Library.Folder) end
+	if not isfolder(Library.ConfigFolder) then makefolder(Library.ConfigFolder) end
+end)
 
 local function FixSpaceAdvance(Data)
-	if type(Data) ~= "string" or #Data < 16 then return Data end
-	local Ok, Result = pcall(function()
-		local NumTables = string.unpack(">I2", Data, 5)
-		for I = 0, NumTables - 1 do
-			local Rec = 13 + I * 16
-			if Data:sub(Rec, Rec + 3) == "hmtx" then
-				local At = string.unpack(">I4", Data, Rec + 8) + 5
-				if string.unpack(">I2", Data, At) == 160 then
-					return Data:sub(1, At - 1) .. string.pack(">I2", 192) .. Data:sub(At + 2)
-				end
+	local NumTables = string.unpack(">I2", Data, 5)
+	for I = 0, NumTables - 1 do
+		local Rec = 13 + I * 16
+		if Data:sub(Rec, Rec + 3) == "hmtx" then
+			local At = string.unpack(">I4", Data, Rec + 8) + 5
+			if string.unpack(">I2", Data, At) == 160 then
+				return Data:sub(1, At - 1) .. string.pack(">I2", 192) .. Data:sub(At + 2)
 			end
 		end
-		return Data
-	end)
-	return Ok and Result or Data
+	end
+	return Data
 end
 
 local MainFont = Font.fromEnum(Enum.Font.Arial)
@@ -184,142 +88,49 @@ pcall(function()
 	MainFont = Font.new(getcustomasset(Desc), Enum.FontWeight.Regular, Enum.FontStyle.Normal)
 end)
 
-local function Mul(C, K)
-	return Color3.new(
-		math.clamp(C.R * K, 0, 1),
-		math.clamp(C.G * K, 0, 1),
-		math.clamp(C.B * K, 0, 1)
-	)
-end
-
+local function Mul(C, K) return Color3.new(C.R * K, C.G * K, C.B * K) end
 local function GlowOf(C)
 	local H, S, V = C:ToHSV()
-	return Color3.fromHSV(H, math.min(1, S * 1.75), math.clamp(V * 0.98, 0, 1))
-end
-
-local function NormalizeHex(HexStr)
-	if type(HexStr) ~= "string" then return "ffffff" end
-	local Clean = HexStr:gsub("^#", ""):gsub("%s+", "")
-	if #Clean == 3 then
-		Clean = Clean:sub(1, 1):rep(2) .. Clean:sub(2, 2):rep(2) .. Clean:sub(3, 3):rep(2)
-	end
-	return Clean
-end
-
-local function ParseColorInput(Input, Fallback)
-	if typeof(Input) == "Color3" then return Input end
-	if type(Input) == "table" and Input.R and Input.G and Input.B then
-		return Color3.new(Input.R, Input.G, Input.B)
-	end
-	if type(Input) == "string" then
-		local Ok, C = pcall(Color3.fromHex, NormalizeHex(Input))
-		if Ok and C then return C end
-	end
-	return Fallback or Color3.new(1, 1, 1)
+	return Color3.fromHSV(H, math.min(1, S * 1.75), V * 0.98)
 end
 
 local Binds = {}
 local function Bind(Key, Fn)
 	Binds[#Binds + 1] = { Key, Fn }
-	pcall(Fn, Theme[Key])
-end
-
-function Library:On(EventName, Callback)
-	if type(Callback) ~= "function" then return end
-	self._Hooks[EventName] = self._Hooks[EventName] or {}
-	table.insert(self._Hooks[EventName], Callback)
-end
-
-function Library:Emit(EventName, ...)
-	local List = self._Hooks[EventName]
-	if not List then return end
-	for _, Fn in ipairs(List) do
-		task.spawn(Fn, ...)
-	end
+	Fn(Theme[Key])
 end
 
 function Library:SetTheme(Key, Color)
-	local Resolved = ParseColorInput(Color, Theme[Key])
-	Theme[Key] = Resolved
-	for _, B in ipairs(Binds) do
-		if B[1] == Key then
-			pcall(B[2], Resolved)
-		elseif B[1] == "*" then
-			pcall(B[2])
-		end
+	Theme[Key] = Color
+	for _, B in Binds do
+		if B[1] == Key then pcall(B[2], Color) elseif B[1] == "*" then pcall(B[2]) end
 	end
-	self:Emit("ThemeChanged", Key, Resolved)
-end
-
-function Library:ApplyPreset(PresetName)
-	local Data = self.Presets[PresetName]
-	if type(Data) ~= "table" then return false end
-	for Key, HexVal in pairs(Data) do
-		if Theme[Key] ~= nil then
-			self:SetTheme(Key, HexVal)
-		end
-	end
-	self.Flags.ThemePreset = PresetName
-	self:Emit("PresetApplied", PresetName, Data)
-	return true
-end
-
-function Library:SaveCustomPreset(Name, Description)
-	if type(Name) ~= "string" or Name:gsub("%s+", "") == "" then return false end
-	local Payload = {
-		Name = Name,
-		Description = Description or "Custom Theme Preset",
-		SavedAt = os.time(),
-		Colors = {},
-	}
-	for Key, Val in pairs(Theme) do
-		if typeof(Val) == "Color3" then
-			Payload.Colors[Key] = Val:ToHex()
-		end
-	end
-	self.Presets[Name] = Payload.Colors
-	SafeWriteFile(self.PresetFolder .. "/" .. Name .. ".json", HttpService:JSONEncode(Payload))
-	return true
 end
 
 local OrderN = 0
-local function NextOrder()
-	OrderN += 1
-	return OrderN
-end
+local function NextOrder() OrderN += 1; return OrderN end
 
 local TextClasses = { TextLabel = true, TextButton = true, TextBox = true }
 local function New(Class, Props)
 	local I = Instance.new(Class)
-	if I:IsA("GuiObject") then
-		I.BorderSizePixel = 0
-	end
+	if I:IsA("GuiObject") then I.BorderSizePixel = 0 end
 	if TextClasses[Class] then
 		I.BackgroundTransparency = 1
 		I.FontFace = MainFont
 		I.TextSize = 12
 		I.TextColor3 = Theme.Text
 		I.Text = ""
-		if Class == "TextButton" then
-			I.AutoButtonColor = false
-		end
-		if Class == "TextBox" then
-			I.ClearTextOnFocus = false
-		end
+		if Class == "TextButton" then I.AutoButtonColor = false end
+		if Class == "TextBox" then I.ClearTextOnFocus = false end
 	end
-	for K, V in pairs(Props or {}) do
-		if K ~= "Parent" then
-			I[K] = V
-		end
+	for K, V in Props do
+		if K ~= "Parent" then I[K] = V end
 	end
-	if Props and Props.Parent then
-		I.Parent = Props.Parent
-	end
+	I.Parent = Props.Parent
 	return I
 end
 
 local function Tween(I, T, Props, Style, Dir)
-	if not I or not I.Parent then return nil end
 	local Tw = TweenService:Create(
 		I,
 		TweenInfo.new(math.max(0.01, T or 0.15), Style or Enum.EasingStyle.Quad, Dir or Enum.EasingDirection.Out),
@@ -360,15 +171,11 @@ local function VGrad(Frame, Top, Bottom)
 end
 
 local function ThemeGrad(Frame, Key, KTop, KBot)
-	Bind(Key, function(C)
-		VGrad(Frame, Mul(C, KTop), Mul(C, KBot))
-	end)
+	Bind(Key, function(C) VGrad(Frame, Mul(C, KTop), Mul(C, KBot)) end)
 end
 
 local function AccentFill(Frame)
-	Bind("Accent", function(C)
-		VGrad(Frame, Mul(C, 0.98), Mul(C, 0.44))
-	end)
+	Bind("Accent", function(C) VGrad(Frame, Mul(C, 0.98), Mul(C, 0.44)) end)
 end
 
 local EdgeFade = NumberSequence.new({
@@ -379,73 +186,37 @@ local EdgeFade = NumberSequence.new({
 })
 
 local function Box(Parent, Pos, Size, Layers, Class, Static)
-	local Outer = New(Class or "Frame", {
-		Position = Pos,
-		Size = Size,
-		BackgroundTransparency = 0,
-		Parent = Parent,
-	})
+	local Outer = New(Class or "Frame", { Position = Pos, Size = Size, BackgroundTransparency = 0, Parent = Parent })
 	local function Paint(F, Key)
-		if Static then
-			F.BackgroundColor3 = Theme[Key]
-		else
-			Bind(Key, function(C)
-				F.BackgroundColor3 = C
-			end)
-		end
+		if Static then F.BackgroundColor3 = Theme[Key] else Bind(Key, function(C) F.BackgroundColor3 = C end) end
 	end
 	Paint(Outer, Layers[1])
 	local Cur = Outer
 	for I = 2, #Layers + 1 do
-		local F = New("Frame", {
-			Position = UDim2.fromOffset(1, 1),
-			Size = UDim2.new(1, -2, 1, -2),
-			Parent = Cur,
-		})
-		if Layers[I] then
-			Paint(F, Layers[I])
-		end
+		local F = New("Frame", { Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 1, -2), Parent = Cur })
+		if Layers[I] then Paint(F, Layers[I]) end
 		Cur = F
 	end
 	return Outer, Cur
 end
 
 local function AutoBox(Parent, Width, Layers)
-	local Outer = New("Frame", {
-		Size = Width,
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Parent = Parent,
-	})
-	Bind(Layers[1], function(C)
-		Outer.BackgroundColor3 = C
-	end)
+	local Outer = New("Frame", { Size = Width, AutomaticSize = Enum.AutomaticSize.Y, Parent = Parent })
+	Bind(Layers[1], function(C) Outer.BackgroundColor3 = C end)
 	local Cur = Outer
 	for I = 2, #Layers + 1 do
 		New("UIPadding", {
-			PaddingTop = UDim.new(0, 1),
-			PaddingBottom = UDim.new(0, 1),
-			PaddingLeft = UDim.new(0, 1),
-			PaddingRight = UDim.new(0, 1),
-			Parent = Cur,
+			PaddingTop = UDim.new(0, 1), PaddingBottom = UDim.new(0, 1),
+			PaddingLeft = UDim.new(0, 1), PaddingRight = UDim.new(0, 1), Parent = Cur,
 		})
-		local F = New("Frame", {
-			Size = UDim2.new(1, 0, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			Parent = Cur,
-		})
-		if Layers[I] then
-			local K = Layers[I]
-			Bind(K, function(C)
-				F.BackgroundColor3 = C
-			end)
-		end
+		local F = New("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = Cur })
+		if Layers[I] then local K = Layers[I]; Bind(K, function(C) F.BackgroundColor3 = C end) end
 		Cur = F
 	end
 	return Outer, Cur
 end
 
 local function Inside(G, P)
-	if not G or not G.Parent then return false end
 	local A, S = G.AbsolutePosition, G.AbsoluteSize
 	return P.X >= A.X and P.X <= A.X + S.X and P.Y >= A.Y and P.Y <= A.Y + S.Y
 end
@@ -468,7 +239,6 @@ local function KeyFromName(N)
 end
 
 function Library:Connect(Signal, Fn)
-	if not Signal or typeof(Signal.Connect) ~= "function" then return nil end
 	local C = Signal:Connect(Fn)
 	table.insert(self.Connections, C)
 	return C
@@ -482,87 +252,44 @@ function Library:_Opt(Flag, Obj, Value)
 	self.Flags[Flag] = Value
 end
 
-function Library:GetFlag(Flag, Default)
-	local Val = self.Flags[Flag]
-	if Val == nil then return Default end
-	return Val
-end
-
-function Library:SetFlag(Flag, Value)
-	local Opt = self.Options[Flag]
-	if Opt and type(Opt.Set) == "function" then
-		Opt:Set(Value)
-	else
-		self.Flags[Flag] = Value
-	end
-end
-
 local Gui = New("ScreenGui", {
-	Name = "neuro.net",
-	ResetOnSpawn = false,
-	IgnoreGuiInset = true,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-	DisplayOrder = 999,
+	Name = "neuro.net", ResetOnSpawn = false, IgnoreGuiInset = true,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 999,
 })
 do
 	Try(protect_gui or (syn and syn.protect_gui), Gui)
-	local Ok = pcall(function()
-		Gui.Parent = (gethui and gethui()) or CoreGui
-	end)
-	if not Ok or not Gui.Parent then
-		Gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-	end
+	local Ok = pcall(function() Gui.Parent = (gethui and gethui()) or CoreGui end)
+	if not Ok or not Gui.Parent then Gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
 end
 Library.Gui = Gui
 
-local Overlay = New("Frame", {
-	Name = "Overlay",
-	Size = UDim2.fromScale(1, 1),
-	BackgroundTransparency = 1,
-	ZIndex = 50,
-	Parent = Gui,
-})
+local Overlay = New("Frame", { Name = "Overlay", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 50, Parent = Gui })
 Library.Overlay = Overlay
 
-local function MousePos()
-	return UserInputService:GetMouseLocation() + Overlay.AbsolutePosition
-end
+local function MousePos() return UserInputService:GetMouseLocation() + Overlay.AbsolutePosition end
 
-local NotifyHolder = New("Frame", {
-	Name = "Notifications",
-	Size = UDim2.fromScale(1, 1),
-	BackgroundTransparency = 1,
-	ZIndex = 60,
-	Parent = Gui,
-})
+local NotifyHolder = New("Frame", { Name = "Notifications", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 60, Parent = Gui })
 New("UIPadding", {
-	PaddingTop = UDim.new(0, 46),
-	PaddingBottom = UDim.new(0, 10),
-	PaddingLeft = UDim.new(0, 10),
-	PaddingRight = UDim.new(0, 10),
-	Parent = NotifyHolder,
+	PaddingTop = UDim.new(0, 46), PaddingBottom = UDim.new(0, 10),
+	PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = NotifyHolder,
 })
 local NotifyLayout = New("UIListLayout", {
-	Padding = UDim.new(0, 5),
-	SortOrder = Enum.SortOrder.LayoutOrder,
-	HorizontalAlignment = Enum.HorizontalAlignment.Center,
-	Parent = NotifyHolder,
+	Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder,
+	HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = NotifyHolder,
 })
 
 function Library:ClosePopup()
 	local P = self._Popup
 	if not P then return end
 	self._Popup = nil
-	if P.OnClose then
-		pcall(P.OnClose)
-	end
+	if P.OnClose then pcall(P.OnClose) end
 	if P.Closing then return end
 	P.Closing = true
 	local Dur = math.clamp((Library.TweenTime or 0.3) * 0.45, 0.08, 0.18)
 	if P.Frame and P.Frame.Parent then
 		local GoalPos = P.TargetPos and UDim2.fromOffset(P.TargetPos.X.Offset, P.TargetPos.Y.Offset - 4) or P.Frame.Position
 		Tween(P.Frame, Dur, { Position = GoalPos, BackgroundTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		for _, D in ipairs(P.Frame:GetDescendants()) do
+		for _, D in P.Frame:GetDescendants() do
 			if D:IsA("GuiObject") then
 				Tween(D, Dur, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 			end
@@ -573,22 +300,14 @@ function Library:ClosePopup()
 			end
 		end
 		task.delay(Dur + 0.02, function()
-			if P.Frame and P.Frame.Parent then
-				P.Frame:Destroy()
-			end
+			if P.Frame and P.Frame.Parent then P.Frame:Destroy() end
 		end)
 	end
 end
 
 function Library:OpenPopup(Frame, Owner, OnClose, TargetPos)
 	self:ClosePopup()
-	self._Popup = {
-		Frame = Frame,
-		Owner = Owner,
-		OnClose = OnClose,
-		TargetPos = TargetPos or Frame.Position,
-		Closing = false,
-	}
+	self._Popup = { Frame = Frame, Owner = Owner, OnClose = OnClose, TargetPos = TargetPos or Frame.Position, Closing = false }
 end
 
 Library:Connect(UserInputService.InputChanged, function(I)
@@ -603,10 +322,8 @@ Library:Connect(UserInputService.InputEnded, function(I)
 	if T == Enum.UserInputType.MouseButton1 or T == Enum.UserInputType.Touch then
 		Library._Drag = nil
 	end
-	for _, B in ipairs(Library._Keybinds) do
-		if B:Matches(I) then
-			B:Release()
-		end
+	for _, B in Library._Keybinds do
+		if B:Matches(I) then B:Release() end
 	end
 end)
 
@@ -623,11 +340,7 @@ Library:Connect(UserInputService.InputBegan, function(I)
 	if L then
 		if T == Enum.UserInputType.Keyboard then
 			Library._Listening = nil
-			if I.KeyCode == Enum.KeyCode.Escape or I.KeyCode == Enum.KeyCode.Backspace then
-				L:SetKey(nil)
-			else
-				L:SetKey(I.KeyCode)
-			end
+			if I.KeyCode == Enum.KeyCode.Escape or I.KeyCode == Enum.KeyCode.Backspace then L:SetKey(nil) else L:SetKey(I.KeyCode) end
 		elseif T == Enum.UserInputType.MouseButton2 or T == Enum.UserInputType.MouseButton3 then
 			Library._Listening = nil
 			L:SetKey(T)
@@ -641,18 +354,14 @@ Library:Connect(UserInputService.InputBegan, function(I)
 	if T == Enum.UserInputType.Keyboard and I.KeyCode == Library.MenuKey then
 		Library:Toggle()
 	end
-	for _, B in ipairs(Library._Keybinds) do
-		if B:Matches(I) then
-			B:Press()
-		end
+	for _, B in Library._Keybinds do
+		if B:Matches(I) then B:Press() end
 	end
 end)
 
 Library:Connect(RunService.RenderStepped, function()
 	local Hue = (os.clock() * Library.RainbowSpeed * 60) % 1
-	for _, Fn in ipairs(Library._Rainbows) do
-		pcall(Fn, Hue)
-	end
+	for _, Fn in Library._Rainbows do pcall(Fn, Hue) end
 end)
 
 local function OptionPopup(Anchor, Options, IsSel, OnPick, KeepOpen, OnClose, MinWidth)
@@ -672,34 +381,22 @@ local function OptionPopup(Anchor, Options, IsSel, OnPick, KeepOpen, OnClose, Mi
 	Tween(P, Dur, { Position = TargetPos }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
 	local SF = New("ScrollingFrame", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		CanvasSize = UDim2.fromOffset(0, N * RowH),
-		ScrollBarThickness = N > MaxRows and 1 or 0,
-		ScrollBarImageColor3 = Mul(Theme.Accent, 0.56),
-		TopImage = "rbxasset://textures/ui/Scroll/scroll-middle.png",
-		BottomImage = "rbxasset://textures/ui/Scroll/scroll-middle.png",
-		MidImage = "rbxasset://textures/ui/Scroll/scroll-middle.png",
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-		Parent = PF,
+		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, CanvasSize = UDim2.fromOffset(0, N * RowH),
+		ScrollBarThickness = N > MaxRows and 1 or 0, ScrollBarImageColor3 = Mul(Theme.Accent, 0.56),
+		TopImage = "rbxasset://textures/ui/Scroll/scroll-middle.png", BottomImage = "rbxasset://textures/ui/Scroll/scroll-middle.png",
+		MidImage = "rbxasset://textures/ui/Scroll/scroll-middle.png", ScrollingDirection = Enum.ScrollingDirection.Y, Parent = PF,
 	})
 	New("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = SF })
 	local Rows = {}
 	local function Paint()
-		for O, R in pairs(Rows) do
+		for O, R in Rows do
 			Tween(R, 0.12, { TextColor3 = IsSel(O) and Theme.Accent or Theme.Text })
 		end
 	end
-	for Idx, O in ipairs(Options) do
+	for Idx, O in Options do
 		local R = New("TextButton", {
-			Size = UDim2.new(1, 0, 0, RowH),
-			Text = tostring(O),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			BackgroundColor3 = Theme.Base,
-			BackgroundTransparency = 1,
-			TextTransparency = 1,
-			LayoutOrder = Idx,
-			Parent = SF,
+			Size = UDim2.new(1, 0, 0, RowH), Text = tostring(O), TextXAlignment = Enum.TextXAlignment.Left,
+			BackgroundColor3 = Theme.Base, BackgroundTransparency = 1, TextTransparency = 1, LayoutOrder = Idx, Parent = SF,
 		})
 		New("UIPadding", { PaddingLeft = UDim.new(0, 6), Parent = R })
 		Tween(R, Dur, { TextTransparency = 0 }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -717,13 +414,7 @@ local function OptionPopup(Anchor, Options, IsSel, OnPick, KeepOpen, OnClose, Mi
 end
 
 local function MakeKeybind(Parent, Opts, Flag, Name, Handler)
-	local B = {
-		Key = Opts.Default,
-		Mode = Opts.Mode or "Toggle",
-		Name = Name,
-		NoList = Opts.NoList,
-		Handler = Handler,
-	}
+	local B = { Key = Opts.Default, Mode = Opts.Mode or "Toggle", Name = Name, NoList = Opts.NoList, Handler = Handler }
 	local Btn, Fill = Box(Parent, UDim2.new(), UDim2.fromOffset(40, 19), { "Outline", "Inline" }, "TextButton")
 	Btn.LayoutOrder = NextOrder()
 	Bind("Background", function(C) Fill.BackgroundColor3 = C end)
@@ -732,9 +423,7 @@ local function MakeKeybind(Parent, Opts, Flag, Name, Handler)
 	L:GetPropertyChangedSignal("TextBounds"):Connect(function()
 		Btn.Size = UDim2.fromOffset(math.max(L.TextBounds.X + 18, 19), 19)
 	end)
-	function B:Render()
-		L.Text = (Library._Listening == self) and "..." or KeyName(self.Key)
-	end
+	function B:Render() L.Text = (Library._Listening == self) and "..." or KeyName(self.Key) end
 	function B:Matches(I)
 		local K = self.Key
 		if not K then return false end
@@ -746,16 +435,11 @@ local function MakeKeybind(Parent, Opts, Flag, Name, Handler)
 		return self.Handler.Get()
 	end
 	function B:Press()
-		if self.Mode == "Toggle" then
-			self.Handler.Set(not self.Handler.Get())
-		elseif self.Mode == "Hold" then
-			self.Handler.Set(true)
-		end
+		if self.Mode == "Toggle" then self.Handler.Set(not self.Handler.Get())
+		elseif self.Mode == "Hold" then self.Handler.Set(true) end
 	end
 	function B:Release()
-		if self.Mode == "Hold" then
-			self.Handler.Set(false)
-		end
+		if self.Mode == "Hold" then self.Handler.Set(false) end
 	end
 	function B:SetKey(K)
 		self.Key = K
@@ -765,11 +449,7 @@ local function MakeKeybind(Parent, Opts, Flag, Name, Handler)
 	end
 	function B:SetMode(M)
 		self.Mode = M
-		if M == "Always" then
-			self.Handler.Set(true)
-		elseif M == "Hold" then
-			self.Handler.Set(false)
-		end
+		if M == "Always" then self.Handler.Set(true) elseif M == "Hold" then self.Handler.Set(false) end
 		Library:_RefreshKeylist()
 	end
 	Btn.MouseButton1Click:Connect(function()
@@ -778,16 +458,12 @@ local function MakeKeybind(Parent, Opts, Flag, Name, Handler)
 	end)
 	Btn.InputBegan:Connect(function(I)
 		if I.UserInputType ~= Enum.UserInputType.MouseButton2 or Library._Listening then return end
-		if Library._Popup and Library._Popup.Owner == Btn and not Library._Popup.Closing then
-			Library:ClosePopup()
-			return
-		end
+		if Library._Popup and Library._Popup.Owner == Btn and not Library._Popup.Closing then Library:ClosePopup() return end
 		OptionPopup(Btn, { "Always", "Hold", "Toggle" }, function(O) return B.Mode == O end, function(O) B:SetMode(O) end, false, nil, 64)
 	end)
 	table.insert(Library._Keybinds, B)
 	Library:_Opt(Flag, {
-		Type = "Keybind",
-		Save = Opts.Save,
+		Type = "Keybind", Save = Opts.Save,
 		Get = function() return B.Key end,
 		Set = function(_, K) B:SetKey(K) end,
 		Serialize = function() return { Key = B.Key and B.Key.Name or "None", Mode = B.Mode } end,
@@ -833,38 +509,27 @@ local function MakeColor(Parent, Opts, Flag)
 	function Obj:Get() return Get(), Alpha end
 	function Obj:Set(C, A)
 		if typeof(C) == "Color3" then H, S, V = C:ToHSV() end
-		if type(A) == "number" then Alpha = math.clamp(A, 0, 1) end
+		if type(A) == "number" then Alpha = A end
 		Changed()
 	end
 	function Obj:SetTitle(T)
 		TitleText = tostring(T or "Color")
 		if Popup then Popup() end
 	end
-	function Obj:SetRainbow(On)
-		Rainbow = On == true
-		if Popup then Popup() end
-	end
+	function Obj:SetRainbow(On) Rainbow = On == true; if Popup then Popup() end end
 	function Obj:Serialize() return { Hex = Get():ToHex(), Alpha = Alpha, Rainbow = Rainbow } end
 	function Obj:Deserialize(D)
 		if type(D) ~= "table" then return end
 		Rainbow = D.Rainbow == true
-		local Ok, C = pcall(Color3.fromHex, NormalizeHex(D.Hex or "ffffff"))
+		local Ok, C = pcall(Color3.fromHex, D.Hex or "ffffff")
 		self:Set(Ok and C or nil, D.Alpha)
 	end
 	Library:_Opt(Flag, Obj, Get())
 	table.insert(Library._Rainbows, function(Hue)
-		if Rainbow then
-			H = Hue
-			if S < 0.05 then S = 0.6 end
-			if V < 0.05 then V = 1 end
-			Changed()
-		end
+		if Rainbow then H = Hue; if S < 0.05 then S = 0.6 end; if V < 0.05 then V = 1 end; Changed() end
 	end)
 	local function Open()
-		if Library._Popup and Library._Popup.Owner == Btn and not Library._Popup.Closing then
-			Library:ClosePopup()
-			return
-		end
+		if Library._Popup and Library._Popup.Owner == Btn and not Library._Popup.Closing then Library:ClosePopup() return end
 		local TopH = 20
 		local PadY = 6
 		local SvH = 144
@@ -874,8 +539,8 @@ local function MakeColor(Parent, Opts, Flag)
 		local PW, PH = 188, Y0 + 19 + 6 + 4
 		local A = Btn.AbsolutePosition - Overlay.AbsolutePosition
 		local VP = Overlay.AbsoluteSize
-		local X = math.clamp(A.X + 24, 0, math.max(0, VP.X - PW))
-		local Y = math.clamp(A.Y, 0, math.max(0, VP.Y - PH))
+		local X = math.clamp(A.X + 24, 0, VP.X - PW)
+		local Y = math.clamp(A.Y, 0, VP.Y - PH)
 		local P, PF = Box(Overlay, UDim2.fromOffset(X, Y), UDim2.fromOffset(PW, PH), { "Outline", "Inline" }, "Frame", true)
 		PF.BackgroundColor3 = Theme.Base
 
@@ -944,8 +609,8 @@ local function MakeColor(Parent, Opts, Flag)
 			local function Upd()
 				local M = MousePos()
 				local P0, Sz = Frame.AbsolutePosition, Frame.AbsoluteSize
-				local Fx = math.clamp((M.X - P0.X) / math.max(1, Sz.X), 0, 1)
-				local Fy = math.clamp((M.Y - P0.Y) / math.max(1, Sz.Y), 0, 1)
+				local Fx = math.clamp((M.X - P0.X) / Sz.X, 0, 1)
+				local Fy = math.clamp((M.Y - P0.Y) / Sz.Y, 0, 1)
 				if Which == "SV" then S, V = Fx, 1 - Fy
 				elseif Which == "H" then H = math.min(Fy, 0.999)
 				else Alpha = Fx end
@@ -958,7 +623,7 @@ local function MakeColor(Parent, Opts, Flag)
 		HO.MouseButton1Down:Connect(function() Drag("H", HF) end)
 		if AO then AO.MouseButton1Down:Connect(function() Drag("A", AF) end) end
 		Hex.FocusLost:Connect(function()
-			local Ok, C = pcall(Color3.fromHex, NormalizeHex(Hex.Text))
+			local Ok, C = pcall(Color3.fromHex, (Hex.Text:gsub("#", "")))
 			if Ok and C then H, S, V = C:ToHSV(); Changed() else Popup() end
 		end)
 		RB.MouseButton1Click:Connect(function() Rainbow = not Rainbow; Popup() end)
@@ -1001,7 +666,6 @@ function Section:_Holder(Height)
 end
 
 function Section:_Register(Name, Holder, Opts)
-	Opts = Opts or {}
 	local Entry = { Name = Name or "", Holder = Holder, Section = self }
 	if not Opts.NoSearch then table.insert(self.Window.Searchables, Entry) end
 	if Opts.Dependency then
@@ -1073,7 +737,7 @@ function Section:Toggle(Opts)
 		Library.Flags[Flag] = V
 		Render(false)
 		task.spawn(Callback, V)
-		for _, Fn in ipairs(Listeners) do task.spawn(Fn, V) end
+		for _, Fn in Listeners do task.spawn(Fn, V) end
 		Library:_RefreshKeylist()
 	end
 	function Obj:OnChange(Fn) table.insert(Listeners, Fn) end
@@ -1145,7 +809,7 @@ function Section:Slider(Opts)
 	Bar.MouseButton1Down:Connect(function()
 		local function Upd()
 			local M = MousePos()
-			local P = math.clamp((M.X - Fill.AbsolutePosition.X) / math.max(1, Fill.AbsoluteSize.X), 0, 1)
+			local P = math.clamp((M.X - Fill.AbsolutePosition.X) / Fill.AbsoluteSize.X, 0, 1)
 			Obj:Set(Min + (Max - Min) * P)
 		end
 		Upd()
@@ -1194,7 +858,7 @@ function Section:Dropdown(Opts)
 	local function Display()
 		if Multi then
 			local T = {}
-			for _, O in ipairs(Options) do if table.find(Value, O) then table.insert(T, tostring(O)) end end
+			for _, O in Options do if table.find(Value, O) then table.insert(T, tostring(O)) end end
 			ValLbl.Text = #T > 0 and table.concat(T, ", ") or "None"
 		else
 			ValLbl.Text = Value ~= nil and tostring(Value) or "None"
@@ -1307,7 +971,7 @@ function Section:Button(Opts)
 	local Row = {}
 	local function Layout()
 		local N = #Row
-		for I, B in ipairs(Row) do
+		for I, B in Row do
 			B.Size = UDim2.new(1 / N, -2 * (N - 1) / N, 0, 21)
 			B.Position = UDim2.new((I - 1) / N, (I - 1) * 2 / N, 0, 0)
 		end
@@ -1367,7 +1031,7 @@ function Section:Keybind(Opts)
 			if V == State then return end
 			State = V
 			task.spawn(Callback, V)
-			for _, Fn in ipairs(Listeners) do task.spawn(Fn, V) end
+			for _, Fn in Listeners do task.spawn(Fn, V) end
 			Library:_RefreshKeylist()
 		end,
 	})
@@ -1407,7 +1071,7 @@ function Section:Label(Opts)
 	Bind("*", function() L.TextColor3 = Opts.Risky and Theme.Risky or Theme.Text end)
 	if Opts.Dependency then self:_Register(nil, Holder, { Dependency = Opts.Dependency, NoSearch = true }) end
 	local Obj = { Holder = Holder, Label = L }
-	function Obj:Set(T) L.Text = tostring(T or "") end
+	function Obj:Set(T) L.Text = T end
 	return Obj
 end
 
@@ -1469,12 +1133,12 @@ function Section:List(Opts)
 	local Rows = {}
 	local Obj = { Type = "List", Holder = Holder, Save = Opts.Save }
 	local function Paint()
-		for O, R in pairs(Rows) do R.TextColor3 = (O == Value) and Theme.Accent or Theme.Text end
+		for O, R in Rows do R.TextColor3 = (O == Value) and Theme.Accent or Theme.Text end
 	end
 	local function Build()
-		for _, R in pairs(Rows) do R:Destroy() end
+		for _, R in Rows do R:Destroy() end
 		Rows = {}
-		for I, O in ipairs(Options) do
+		for I, O in Options do
 			local R = New("TextButton", {
 				Size = UDim2.new(1, 0, 0, RowH), Text = tostring(O), LayoutOrder = I,
 				TextXAlignment = Opts.Centered and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left,
@@ -1512,7 +1176,7 @@ function Section:PlayerList(Opts)
 	local function Build()
 		local Out = {}
 		Map = {}
-		for _, P in ipairs(Players:GetPlayers()) do
+		for _, P in Players:GetPlayers() do
 			if P ~= LocalPlayer or Opts.IncludeSelf then
 				local D = P.DisplayName .. " (@" .. P.Name .. ")"
 				if Query == "" or D:lower():find(Query, 1, true) then
@@ -1583,7 +1247,7 @@ function Tab:Section(Opts)
 end
 
 function Tab:SelectSub(Sub)
-	for _, S in ipairs(self.SubTabs) do
+	for _, S in self.SubTabs do
 		local A = S == Sub
 		S.Active = A
 		S.Page.Frame.Visible = A
@@ -1626,7 +1290,7 @@ function Tab:SubTab(Opts)
 	Btn.MouseLeave:Connect(function() if not Sub.Active then Lbl.TextColor3 = Theme.TextTab end end)
 	table.insert(self.SubTabs, Sub)
 	local N = #self.SubTabs
-	for I, S in ipairs(self.SubTabs) do
+	for I, S in self.SubTabs do
 		S.Button.Position = UDim2.new((I - 1) / N, (I - 1) * 2 / N, 0, 0)
 		S.Button.Size = UDim2.new(1 / N, -2 * (N - 1) / N, 0, S.Active and 27 or 26)
 	end
@@ -1680,17 +1344,17 @@ function Library:Window(Opts)
 		if not Root.Visible then return end
 		Phase = (Phase + Dt * Speed) % 1
 		local AW, AH = Main.AbsoluteSize.X, Main.AbsoluteSize.Y
-		local Per = math.max(1, 2 * (AW + AH))
+		local Per = 2 * (AW + AH)
 		local Base, Glow = Theme.Inline, GlowOf(Theme.Accent)
 		local Centers = {}
-		for I, O in ipairs(Comets) do Centers[I] = ((Phase + O) % 1) * Per end
+		for I, O in Comets do Centers[I] = ((Phase + O) % 1) * Per end
 		local function Seq(Map)
 			local K = table.create(20)
 			for I = 0, 19 do
 				local T = I / 19
 				local P = Map(T)
 				local Best = 0
-				for _, C in ipairs(Centers) do
+				for _, C in Centers do
 					local D = math.abs(P - C)
 					D = math.min(D, Per - D)
 					local V = D <= 42 and 1 or (D < 122 and 1 - (D - 42) / 80 or 0)
@@ -1754,7 +1418,7 @@ function Library:Window(Opts)
 		local CurW = Main.AbsoluteSize.X > 0 and Main.AbsoluteSize.X or W
 		local Area = math.max(80, (CurW - 14) - 133)
 		local TW = math.max(36, math.floor((Area - 4 * (N - 1)) / N))
-		for I, T in ipairs(self.Tabs) do
+		for I, T in self.Tabs do
 			T.Button.Position = UDim2.fromOffset(8 + (I - 1) * (TW + 4), 8)
 			T.Button.Size = UDim2.fromOffset(TW, 21)
 		end
@@ -1857,7 +1521,7 @@ function Library:Window(Opts)
 
 	local SearchPage, HiddenPage, HiddenTab
 	local function ClearSearch()
-		for _, E in ipairs(Win.Searchables) do
+		for _, E in Win.Searchables do
 			if E.Moved then E.Holder.Parent = E.Section.Body; E.Moved = false end
 		end
 		if SearchPage then SearchPage.Frame:Destroy(); SearchPage = nil end
@@ -1879,7 +1543,7 @@ function Library:Window(Opts)
 		SearchPage = MakePage(self, T.Container, #T.SubTabs > 0 and 33 or 6)
 		SearchPage.Frame.Visible = true
 		local Groups = {}
-		for _, E in ipairs(self.Searchables) do
+		for _, E in self.Searchables do
 			if E.Name:lower():find(Q, 1, true) then
 				local G = Groups[E.Section]
 				if not G then
@@ -1894,13 +1558,13 @@ function Library:Window(Opts)
 
 	SearchBox:GetPropertyChangedSignal("Text"):Connect(function() Win:_Research() end)
 	Bind("*", function()
-		for _, T in ipairs(Win.Tabs) do T.Label.TextColor3 = T.Active and Theme.Accent or Theme.TextTab end
+		for _, T in Win.Tabs do T.Label.TextColor3 = T.Active and Theme.Accent or Theme.TextTab end
 	end)
 	return Win
 end
 
 function Window:SelectTab(T)
-	for _, X in ipairs(self.Tabs) do
+	for _, X in self.Tabs do
 		local A = X == T
 		X.Active = A
 		X.Container.Visible = A
@@ -1966,11 +1630,9 @@ function Library:Toggle()
 end
 
 function Library:Unload()
-	for _, C in ipairs(self.Connections) do pcall(function() C:Disconnect() end) end
+	for _, C in self.Connections do pcall(function() C:Disconnect() end) end
 	self.Connections = {}
-	self:ClosePopup()
-	if Gui and Gui.Parent then Gui:Destroy() end
-	self:Emit("Unloaded")
+	Gui:Destroy()
 end
 
 local function FloatBox(Parent, Order)
@@ -2094,8 +1756,8 @@ function Library:KeybindList()
 		end
 	end)
 	function Library:_RefreshKeylist()
-		for _, C in ipairs(Body:GetChildren()) do if C:IsA("Frame") then C:Destroy() end end
-		for _, B in ipairs(self._Keybinds) do
+		for _, C in Body:GetChildren() do if C:IsA("Frame") then C:Destroy() end end
+		for _, B in self._Keybinds do
 			if not B.NoList and B.Key and B:Active() then
 				local R = New("Frame", { Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, Parent = Body })
 				New("TextLabel", { Size = UDim2.fromScale(1, 1), Text = B.Name, TextXAlignment = Enum.TextXAlignment.Left, Parent = R })
@@ -2114,7 +1776,7 @@ function Library:GetConfigs()
 	local Out = {}
 	local Ok, Files = Try(listfiles, self.ConfigFolder)
 	if not Ok or type(Files) ~= "table" then return Out end
-	for _, F in ipairs(Files) do
+	for _, F in Files do
 		local N = F:match("([^/\\]+)%.json$")
 		if N then table.insert(Out, N) end
 	end
@@ -2125,7 +1787,7 @@ end
 function Library:SaveConfig(Name)
 	if not Name or Name == "" then return false end
 	local Data = {}
-	for Flag, O in pairs(self.Options) do
+	for Flag, O in self.Options do
 		if O.Save ~= false then
 			local Ok, V = pcall(O.Serialize, O)
 			if Ok then Data[Flag] = V end
@@ -2139,11 +1801,10 @@ function Library:LoadConfig(Name)
 	if not Ok then return false end
 	local Ok2, Data = pcall(HttpService.JSONDecode, HttpService, Raw)
 	if not Ok2 or type(Data) ~= "table" then return false end
-	for Flag, V in pairs(Data) do
+	for Flag, V in Data do
 		local O = self.Options[Flag]
 		if O and O.Save ~= false then pcall(O.Deserialize, O, V) end
 	end
-	self:Emit("ConfigLoaded", Name, Data)
 	return true
 end
 
@@ -2151,921 +1812,98 @@ function Library:DeleteConfig(Name)
 	return Try(delfile, self.ConfigFolder .. "/" .. tostring(Name) .. ".json")
 end
 
--- ============================================================================
--- EXTENDED UTILITIES & DIAGNOSTIC MODULES (4,000+ LINE EXPANSION)
--- ============================================================================
-
-local MathExt = {}
-
-function MathExt.Clamp01(X)
-	return math.clamp(tonumber(X) or 0, 0, 1)
-end
-
-function MathExt.Lerp(A, B, T)
-	return A + (B - A) * MathExt.Clamp01(T)
-end
-
-function MathExt.InverseLerp(A, B, V)
-	if math.abs(B - A) < 1e-6 then return 0 end
-	return MathExt.Clamp01((V - A) / (B - A))
-end
-
-function MathExt.Remap(V, InMin, InMax, OutMin, OutMax)
-	return MathExt.Lerp(OutMin, OutMax, MathExt.InverseLerp(InMin, InMax, V))
-end
-
-function MathExt.RoundStep(V, Step)
-	Step = tonumber(Step) or 1
-	if Step <= 0 then return V end
-	return math.floor(V / Step + 0.5) * Step
-end
-
-function MathExt.SmoothStep(Edge0, Edge1, X)
-	local T = MathExt.Clamp01((X - Edge0) / math.max(1e-6, Edge1 - Edge0))
-	return T * T * (3 - 2 * T)
-end
-
-function MathExt.WrapAngleRad(A)
-	return (A + math.pi) % (math.pi * 2) - math.pi
-end
-
-function MathExt.WrapAngleDeg(D)
-	return (D + 180) % 360 - 180
-end
-
-function MathExt.Vector3Distance(A, B)
-	if typeof(A) ~= "Vector3" or typeof(B) ~= "Vector3" then return 0 end
-	return (A - B).Magnitude
-end
-
-function MathExt.Vector3HorizontalDistance(A, B)
-	if typeof(A) ~= "Vector3" or typeof(B) ~= "Vector3" then return 0 end
-	return Vector3.new(A.X - B.X, 0, A.Z - B.Z).Magnitude
-end
-
-function MathExt.FormatBytes(Bytes)
-	local N = tonumber(Bytes) or 0
-	if N < 1024 then return string.format("%d B", N) end
-	if N < 1024 ^ 2 then return string.format("%.1f KB", N / 1024) end
-	if N < 1024 ^ 3 then return string.format("%.2f MB", N / (1024 ^ 2)) end
-	return string.format("%.2f GB", N / (1024 ^ 3))
-end
-
-function MathExt.FormatDuration(Sec)
-	local S = math.max(0, math.floor(tonumber(Sec) or 0))
-	local H = math.floor(S / 3600)
-	local M = math.floor((S % 3600) / 60)
-	local R = S % 60
-	if H > 0 then
-		return string.format("%02d:%02d:%02d", H, M, R)
-	end
-	return string.format("%02d:%02d", M, R)
-end
-
-Library.Math = MathExt
-
-local ColorExt = {}
-
-function ColorExt.ToRGBTable(C)
-	if typeof(C) ~= "Color3" then C = Color3.new(1, 1, 1) end
-	return {
-		R = math.floor(C.R * 255 + 0.5),
-		G = math.floor(C.G * 255 + 0.5),
-		B = math.floor(C.B * 255 + 0.5),
-	}
-end
-
-function ColorExt.FromRGB255(R, G, B)
-	return Color3.fromRGB(
-		math.clamp(tonumber(R) or 255, 0, 255),
-		math.clamp(tonumber(G) or 255, 0, 255),
-		math.clamp(tonumber(B) or 255, 0, 255)
-	)
-end
-
-function ColorExt.ShiftHue(C, DeltaHue)
-	if typeof(C) ~= "Color3" then return Color3.new(1, 1, 1) end
-	local H, S, V = C:ToHSV()
-	return Color3.fromHSV((H + (tonumber(DeltaHue) or 0)) % 1, S, V)
-end
-
-function ColorExt.AdjustSaturation(C, Factor)
-	if typeof(C) ~= "Color3" then return Color3.new(1, 1, 1) end
-	local H, S, V = C:ToHSV()
-	return Color3.fromHSV(H, math.clamp(S * (tonumber(Factor) or 1), 0, 1), V)
-end
-
-function ColorExt.AdjustValue(C, Factor)
-	if typeof(C) ~= "Color3" then return Color3.new(1, 1, 1) end
-	local H, S, V = C:ToHSV()
-	return Color3.fromHSV(H, S, math.clamp(V * (tonumber(Factor) or 1), 0, 1))
-end
-
-function ColorExt.Complementary(C)
-	return ColorExt.ShiftHue(C, 0.5)
-end
-
-function ColorExt.Triadic(C)
-	return ColorExt.ShiftHue(C, 1 / 3), ColorExt.ShiftHue(C, 2 / 3)
-end
-
-function ColorExt.Analogous(C, Spread)
-	local D = tonumber(Spread) or (1 / 12)
-	return ColorExt.ShiftHue(C, -D), ColorExt.ShiftHue(C, D)
-end
-
-function ColorExt.RelativeLuminance(C)
-	local function Channel(Val)
-		return Val <= 0.03928 and (Val / 12.92) or (((Val + 0.055) / 1.055) ^ 2.4)
-	end
-	return 0.2126 * Channel(C.R) + 0.7152 * Channel(C.G) + 0.0722 * Channel(C.B)
-end
-
-function ColorExt.ContrastRatio(C1, C2)
-	local L1 = ColorExt.RelativeLuminance(C1)
-	local L2 = ColorExt.RelativeLuminance(C2)
-	local Lighter = math.max(L1, L2)
-	local Darker = math.min(L1, L2)
-	return (Lighter + 0.05) / (Darker + 0.05)
-end
-
-Library.Color = ColorExt
-
-local StringExt = {}
-
-function StringExt.Trim(Str)
-	if type(Str) ~= "string" then return "" end
-	return (Str:match("^%s*(.-)%s*$") or "")
-end
-
-function StringExt.Split(Str, Sep)
-	Str = tostring(Str or "")
-	Sep = Sep or ","
-	local Out = {}
-	for Part in string.gmatch(Str, "([^" .. Sep .. "]+)") do
-		table.insert(Out, StringExt.Trim(Part))
-	end
-	return Out
-end
-
-function StringExt.StartsWith(Str, Prefix)
-	if type(Str) ~= "string" or type(Prefix) ~= "string" then return false end
-	return Str:sub(1, #Prefix) == Prefix
-end
-
-function StringExt.EndsWith(Str, Suffix)
-	if type(Str) ~= "string" or type(Suffix) ~= "string" then return false end
-	if #Suffix == 0 then return true end
-	return Str:sub(-#Suffix) == Suffix
-end
-
-function StringExt.Slugify(Str)
-	Str = StringExt.Trim(tostring(Str or "")):lower()
-	Str = Str:gsub("[^%w%-_]+", "-"):gsub("%-+", "-"):gsub("^%-+", ""):gsub("%-+$", "")
-	return Str ~= "" and Str or "untitled"
-end
-
-function StringExt.TruncateEllipsis(Str, MaxLen)
-	Str = tostring(Str or "")
-	MaxLen = tonumber(MaxLen) or 32
-	if #Str <= MaxLen then return Str end
-	if MaxLen <= 3 then return Str:sub(1, MaxLen) end
-	return Str:sub(1, MaxLen - 3) .. "..."
-end
-
-Library.String = StringExt
-
-local WorldExt = {}
-
-function WorldExt.GetCharacter(Plr)
-	Plr = Plr or LocalPlayer
-	return Plr and Plr.Character or nil
-end
-
-function WorldExt.GetRootPart(Plr)
-	local Char = WorldExt.GetCharacter(Plr)
-	if not Char then return nil end
-	return Char:FindFirstChild("HumanoidRootPart") or Char.PrimaryPart
-end
-
-function WorldExt.GetHumanoid(Plr)
-	local Char = WorldExt.GetCharacter(Plr)
-	if not Char then return nil end
-	return Char:FindFirstChildOfClass("Humanoid")
-end
-
-function WorldExt.GetPosition(Plr)
-	local Root = WorldExt.GetRootPart(Plr)
-	return Root and Root.Position or nil
-end
-
-function WorldExt.IsAlive(Plr)
-	local Hum = WorldExt.GetHumanoid(Plr)
-	local Root = WorldExt.GetRootPart(Plr)
-	return Hum ~= nil and Root ~= nil and Hum.Health > 0
-end
-
-function WorldExt.GetClosestPlayer(MaxDistance, IgnoreTeam)
-	local MyRoot = WorldExt.GetRootPart(LocalPlayer)
-	if not MyRoot then return nil, math.huge end
-	local MyPos = MyRoot.Position
-	local BestPlr, BestDist = nil, MaxDistance or math.huge
-	for _, Plr in ipairs(Players:GetPlayers()) do
-		if Plr ~= LocalPlayer and WorldExt.IsAlive(Plr) then
-			if IgnoreTeam and LocalPlayer.Team and Plr.Team == LocalPlayer.Team then
-				continue
-			end
-			local Pos = WorldExt.GetPosition(Plr)
-			if Pos then
-				local Dist = (Pos - MyPos).Magnitude
-				if Dist < BestDist then
-					BestDist = Dist
-					BestPlr = Plr
-				end
-			end
-		end
-	end
-	return BestPlr, BestDist
-end
-
-function WorldExt.WorldToScreenPoint(Pos)
-	local Cam = Workspace.CurrentCamera
-	if not Cam or typeof(Pos) ~= "Vector3" then
-		return Vector2.zero, false, 0
-	end
-	local ScreenPos, OnScreen = Cam:WorldToViewportPoint(Pos)
-	return Vector2.new(ScreenPos.X, ScreenPos.Y), OnScreen, ScreenPos.Z
-end
-
-function WorldExt.SetCameraFOV(FovValue)
-	local Cam = Workspace.CurrentCamera
-	if Cam then
-		Cam.FieldOfView = math.clamp(tonumber(FovValue) or 70, 20, 120)
-	end
-end
-
-function WorldExt.GetLightingSnapshot()
-	return {
-		ClockTime = Lighting.ClockTime,
-		Brightness = Lighting.Brightness,
-		ExposureCompensation = Lighting.ExposureCompensation,
-		Ambient = Lighting.Ambient:ToHex(),
-		OutdoorAmbient = Lighting.OutdoorAmbient:ToHex(),
-		FogEnd = Lighting.FogEnd,
-		FogStart = Lighting.FogStart,
-		FogColor = Lighting.FogColor:ToHex(),
-	}
-end
-
-Library.World = WorldExt
-
-local Telemetry = {
-	StartTime = os.clock(),
-	Logs = {},
-	MaxLogs = 250,
-}
-
-function Telemetry:Log(Level, Message)
-	local Entry = {
-		Time = os.clock() - self.StartTime,
-		WallTime = os.date("%H:%M:%S"),
-		Level = tostring(Level or "INFO"):upper(),
-		Message = tostring(Message or ""),
-	}
-	table.insert(self.Logs, Entry)
-	if #self.Logs > self.MaxLogs then
-		table.remove(self.Logs, 1)
-	end
-	self:Emit("LogAdded", Entry)
-	return Entry
-end
-
-function Telemetry:Clear()
-	table.clear(self.Logs)
-end
-
-function Telemetry:FormatAll()
-	local Lines = {}
-	for _, E in ipairs(self.Logs) do
-		table.insert(Lines, string.format("[%s][%s] %s", E.WallTime, E.Level, E.Message))
-	end
-	return table.concat(Lines, "\n")
-end
-
-setmetatable(Telemetry, { __index = Library })
-Library.Telemetry = Telemetry
-
-function Library:InspectorOverlay(Opts)
-	Opts = Opts or {}
-	local Holder = New("Frame", {
-		Name = "InspectorOverlay",
-		Position = Opts.Position or UDim2.new(1, -180, 0.35, 0),
-		Size = UDim2.fromOffset(170, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-		Visible = Opts.Visible == true,
-		Parent = Gui,
-	})
-	local _, Fill = AutoBox(Holder, UDim2.new(1, 0, 0, 0), { "Outline", "Inline" })
-	Bind("Base", function(C) Fill.BackgroundColor3 = C end)
-	New("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = Fill })
-
-	local Head = New("Frame", { Size = UDim2.new(1, 0, 0, 21), BackgroundTransparency = 1, Parent = Fill })
-	local Line = New("Frame", { Size = UDim2.new(1, 0, 0, 1), Parent = Head })
-	New("UIGradient", { Transparency = EdgeFade, Parent = Line })
-	Bind("Accent", function(C) Line.BackgroundColor3 = C end)
-	New("TextLabel", { Position = UDim2.fromOffset(0, 2), Size = UDim2.new(1, 0, 0, 18), Text = Opts.Title or "Inspector", Parent = Head })
-
-	Head.InputBegan:Connect(function(I)
-		if I.UserInputType ~= Enum.UserInputType.MouseButton1 and I.UserInputType ~= Enum.UserInputType.Touch then return end
-		local Start, Orig = UserInputService:GetMouseLocation(), Holder.Position
-		Library._Drag = function()
-			local D = UserInputService:GetMouseLocation() - Start
-			Holder.Position = UDim2.new(Orig.X.Scale, Orig.X.Offset + D.X, Orig.Y.Scale, Orig.Y.Offset + D.Y)
-		end
-	end)
-
-	local Body = New("Frame", {
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-		LayoutOrder = 1,
-		Parent = Fill,
-	})
-	New("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder, Parent = Body })
-	New("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 4), Parent = Body })
-
-	local PosLbl = New("TextLabel", { Size = UDim2.new(1, 0, 0, 15), Text = "Pos: 0, 0, 0", TextXAlignment = Enum.TextXAlignment.Left, Parent = Body })
-	local VelLbl = New("TextLabel", { Size = UDim2.new(1, 0, 0, 15), Text = "Speed: 0.0", TextXAlignment = Enum.TextXAlignment.Left, Parent = Body })
-	local PlrLbl = New("TextLabel", { Size = UDim2.new(1, 0, 0, 15), Text = "Players: 0", TextXAlignment = Enum.TextXAlignment.Left, Parent = Body })
-	local MemLbl = New("TextLabel", { Size = UDim2.new(1, 0, 0, 15), Text = "Mem: 0 MB", TextXAlignment = Enum.TextXAlignment.Left, Parent = Body })
-	Bind("TextDim", function(C)
-		PosLbl.TextColor3 = C
-		VelLbl.TextColor3 = C
-		PlrLbl.TextColor3 = C
-		MemLbl.TextColor3 = C
-	end)
-
-	local Acc = 0
-	Library:Connect(RunService.RenderStepped, function(Dt)
-		if not Holder.Visible then return end
-		Acc += Dt
-		if Acc < 0.15 then return end
-		Acc = 0
-		local Root = WorldExt.GetRootPart(LocalPlayer)
-		if Root then
-			local P = Root.Position
-			PosLbl.Text = string.format("Pos: %.1f, %.1f, %.1f", P.X, P.Y, P.Z)
-			VelLbl.Text = string.format("Speed: %.1f st/s", Root.AssemblyLinearVelocity.Magnitude)
-		else
-			PosLbl.Text = "Pos: N/A"
-			VelLbl.Text = "Speed: 0.0 st/s"
-		end
-		PlrLbl.Text = string.format("Players: %d/%d", #Players:GetPlayers(), Players.MaxPlayers)
-		local MemKb = 0
-		pcall(function() MemKb = Stats:GetTotalMemoryUsageMb() end)
-		MemLbl.Text = string.format("Mem: %.1f MB", MemKb)
-	end)
-
-	self.InspectorFrame = Holder
-	return {
-		SetVisible = function(_, V) Holder.Visible = V == true end,
-		Frame = Holder,
-	}
-end
-
-local BaseSettingsTab = Library.SettingsTab
 function Library:SettingsTab(Win, Opts)
 	Opts = Opts or {}
-	local T = BaseSettingsTab(self, Win, Opts)
-
-	local ThemeSec = T:Section({ Name = "Theme Presets & Tools", Side = "Right" })
-	local PresetNames = {}
-	for K in pairs(self.Presets) do
-		table.insert(PresetNames, K)
+	local T = Win:Tab({ Name = Opts.Name or "Settings" })
+	local Cfg = T:Section({ Name = "Configs", Side = "Left" })
+	local List = Cfg:List({ Name = "Configs", Height = 250, Options = self:GetConfigs(), Flag = "__ConfigList", Save = false })
+	local NameBox = Cfg:Textbox({ Name = "Config Name", Placeholder = "Enter config name (for Save As)..", Flag = "__ConfigName", Save = false })
+	local function Target()
+		local N = NameBox:Get()
+		if N ~= "" then return N end
+		return List:Get()
 	end
-	table.sort(PresetNames)
+	local function Refresh() List:SetOptions(self:GetConfigs()) end
+	Cfg:Button({ Name = "Save", Callback = function()
+		local N = Target()
+		if not N then return self:Notify("Select or name a config first", 3) end
+		if self:SaveConfig(N) then self:Notify("Saved config " .. N, 3) end
+		Refresh()
+	end }):Button({ Name = "Load", Callback = function()
+		local N = Target()
+		if N and self:LoadConfig(N) then self:Notify("Loaded config " .. N, 3) else self:Notify("Failed to load config", 3) end
+	end })
+	Cfg:Button({ Name = "[!] Delete", Risky = true, Confirm = true, Callback = function()
+		local N = Target()
+		if N and self:DeleteConfig(N) then self:Notify("Deleted config " .. N, 3) end
+		Refresh()
+	end }):Button({ Name = "Refresh", Callback = Refresh })
 
-	local PresetDrop = ThemeSec:Dropdown({
-		Name = "Color Preset",
-		Flag = "ThemePreset",
-		Options = PresetNames,
-		Default = "Neuro Default",
-		Callback = function(Selected)
-			self:ApplyPreset(Selected)
-			self:Notify("Applied preset: " .. tostring(Selected), 2.5)
-		end,
-	})
+	local About = T:Section({ Name = "About", Side = "Left" })
+	About:Separator()
+	About:Label({ Text = Opts.License or "This library is licensed as neuro.net", Centered = true })
+	About:Separator()
+	for _, Line in Opts.Credits or { "- you (backend, frontend [library])" } do
+		About:Label({ Text = Line, Centered = true })
+	end
 
-	local CustomPresetBox = ThemeSec:Textbox({
-		Name = "Custom Preset Name",
-		Flag = "CustomPresetName",
-		Placeholder = "e.g. MidnightNeon..",
-		Save = false,
-	})
-
-	ThemeSec:Button({
-		Name = "Save Preset",
-		Callback = function()
-			local Name = StringExt.Trim(CustomPresetBox:Get())
-			if Name == "" then
-				return self:Notify("Enter a preset name first", 2.5)
-			end
-			if self:SaveCustomPreset(Name, "User Saved Preset") then
-				local Updated = {}
-				for K in pairs(self.Presets) do table.insert(Updated, K) end
-				table.sort(Updated)
-				PresetDrop:SetOptions(Updated)
-				PresetDrop:Set(Name)
-				self:Notify("Saved custom preset: " .. Name, 3)
-			end
-		end,
-	}):Button({
-		Name = "Reset Default",
-		Callback = function()
-			self:ApplyPreset("Neuro Default")
-			PresetDrop:Set("Neuro Default")
-			self:Notify("Reset theme to default", 2.5)
-		end,
-	})
-
-	local Inspector = self:InspectorOverlay({ Visible = false })
-	ThemeSec:Toggle({
-		Name = "Show Inspector",
-		Flag = "ShowInspector",
-		Default = false,
-		Callback = function(V)
-			Inspector:SetVisible(V)
-		end,
-	})
-
-	ThemeSec:Button({
-		Name = "Copy Flag Dump",
-		Callback = function()
-			if setclipboard then
-				local Ok, Encoded = pcall(function()
-					local Dump = {}
-					for Flag, Opt in pairs(self.Options) do
-						Dump[Flag] = self.Flags[Flag]
-					end
-					return HttpService:JSONEncode(Dump)
-				end)
-				if Ok then
-					setclipboard(Encoded)
-					self:Notify("Copied flags JSON to clipboard", 3)
+	local UI = T:Section({ Name = "UI Settings", Side = "Right" })
+	UI:Button({ Name = "Rejoin", Callback = function()
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+	end })
+	UI:Button({ Name = "Server Hop", Callback = function()
+		local Ok, Res = pcall(function()
+			return HttpService:JSONDecode(game:HttpGet(("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100"):format(game.PlaceId)))
+		end)
+		if Ok and Res and Res.data then
+			for _, S in Res.data do
+				if S.id ~= game.JobId and S.playing < S.maxPlayers then
+					return TeleportService:TeleportToPlaceInstance(game.PlaceId, S.id, LocalPlayer)
 				end
-			else
-				self:Notify("Clipboard API unavailable", 3)
 			end
-		end,
-	})
-
+		end
+		self:Notify("No other servers found", 3)
+	end })
+	UI:Keybind({ Name = "Menu Keybind", Flag = "MenuKeybind", Default = self.MenuKey, NoList = true,
+		Changed = function(K) self.MenuKey = K end })
+	local Watermark = self:Watermark({ Title = Win.Opts and Win.Opts.Title, Game = Opts.Game })
+	local Keylist = self:KeybindList()
+	UI:Toggle({ Name = "Show Watermark", Flag = "ShowWatermark", Default = true, Callback = function(V) Watermark:SetVisible(V) end })
+	UI:Toggle({ Name = "Show Keybind List", Flag = "ShowKeybindList", Default = true, Callback = function(V) Keylist:SetVisible(V) end })
+	UI:Dropdown({ Name = "Notification Position", Flag = "NotificationPosition", Default = self.NotifyPosition,
+		Options = { "Top Center", "Top Left", "Top Right", "Bottom Center", "Bottom Left", "Bottom Right" },
+		Callback = function(V) self.NotifyPosition = V end })
+	UI:Slider({ Name = "Tween Time", Flag = "TweenTime", Min = 0, Max = 1, Default = self.TweenTime, Decimals = 1, Suffix = "s",
+		Callback = function(V) self.TweenTime = V end })
+	UI:Slider({ Name = "Rainbow Speed", Flag = "RainbowSpeed", Min = 0, Max = 0.05, Default = self.RainbowSpeed, Decimals = 3,
+		Callback = function(V) self.RainbowSpeed = V end })
+	UI:Separator()
+	UI:Toggle({ Name = "Anti AFK Kick", Flag = "AntiAFK" })
+	UI:Toggle({ Name = "Show ESP Preview", Flag = "ShowESPPreview", Callback = Opts.OnESPPreview })
+	UI:Separator()
+	for _, Pair in {
+		{ "Accent Color", "Accent" },
+		{ "Background Color", "Background" },
+		{ "Base Color", "Base" },
+		{ "Outline Color", "Outline" },
+		{ "Inline Color", "Inline" },
+		{ "Text Color", "Text" },
+		{ "Text Dim Color", "TextDim" },
+		{ "Risky Color", "Risky" },
+	} do
+		UI:Colorpicker({ Name = Pair[1], Flag = "Theme_" .. Pair[2], Default = Theme[Pair[2]],
+			Callback = function(C) self:SetTheme(Pair[2], C) end })
+	end
+	pcall(function()
+		local VirtualUser = cloneref(game:GetService("VirtualUser"))
+		self:Connect(LocalPlayer.Idled, function()
+			if self.Flags.AntiAFK then
+				VirtualUser:CaptureController()
+				VirtualUser:ClickButton2(Vector2.new())
+			end
+		end)
+	end)
 	return T
-end
-
--- ============================================================================
--- EXTENDED MODULE SUITE: DIAGNOSTICS, MOTION PROFILES & UI HELPERS
--- ============================================================================
-
-local MotionProfile = {}
-MotionProfile.__index = MotionProfile
-
-function MotionProfile.new(Config)
-	Config = Config or {}
-	return setmetatable({
-		Stiffness = tonumber(Config.Stiffness) or 180,
-		Damping = tonumber(Config.Damping) or 22,
-		Precision = tonumber(Config.Precision) or 0.001,
-		Value = tonumber(Config.Initial) or 0,
-		Target = tonumber(Config.Target) or tonumber(Config.Initial) or 0,
-		Velocity = 0,
-	}, MotionProfile)
-end
-
-function MotionProfile:SetTarget(NewTarget)
-	self.Target = tonumber(NewTarget) or self.Target
-end
-
-function MotionProfile:Snap(NewValue)
-	local V = tonumber(NewValue) or self.Target
-	self.Value = V
-	self.Target = V
-	self.Velocity = 0
-end
-
-function MotionProfile:Step(Dt)
-	Dt = math.clamp(tonumber(Dt) or 0, 0, 0.05)
-	if Dt <= 0 then return self.Value end
-	local Displacement = self.Target - self.Value
-	local SpringForce = Displacement * self.Stiffness
-	local DampingForce = -self.Velocity * self.Damping
-	local Acceleration = SpringForce + DampingForce
-	self.Velocity += Acceleration * Dt
-	self.Value += self.Velocity * Dt
-	if math.abs(self.Target - self.Value) <= self.Precision and math.abs(self.Velocity) <= self.Precision then
-		self.Value = self.Target
-		self.Velocity = 0
-	end
-	return self.Value
-end
-
-Library.MotionProfile = MotionProfile
-
-local RingBuffer = {}
-RingBuffer.__index = RingBuffer
-
-function RingBuffer.new(Capacity)
-	Capacity = math.max(1, math.floor(tonumber(Capacity) or 64))
-	return setmetatable({
-		Capacity = Capacity,
-		Data = table.create(Capacity),
-		Head = 1,
-		Count = 0,
-	}, RingBuffer)
-end
-
-function RingBuffer:Push(Item)
-	self.Data[self.Head] = Item
-	self.Head = (self.Head % self.Capacity) + 1
-	if self.Count < self.Capacity then
-		self.Count += 1
-	end
-end
-
-function RingBuffer:Clear()
-	table.clear(self.Data)
-	self.Head = 1
-	self.Count = 0
-end
-
-function RingBuffer:ToArray()
-	local Out = table.create(self.Count)
-	if self.Count == 0 then return Out end
-	local Start = self.Count < self.Capacity and 1 or self.Head
-	for I = 0, self.Count - 1 do
-		local Idx = ((Start - 1 + I) % self.Capacity) + 1
-		Out[I + 1] = self.Data[Idx]
-	end
-	return Out
-end
-
-function RingBuffer:AverageNumber()
-	if self.Count == 0 then return 0 end
-	local Sum = 0
-	for _, V in ipairs(self:ToArray()) do
-		Sum += (tonumber(V) or 0)
-	end
-	return Sum / self.Count
-end
-
-Library.RingBuffer = RingBuffer
-
-local FrameSampleBuffer = RingBuffer.new(120)
-Library:Connect(RunService.RenderStepped, function(Dt)
-	if Dt > 0 then
-		FrameSampleBuffer:Push(1 / Dt)
-	end
-end)
-
-function Library:GetAverageFPS()
-	return math.floor(FrameSampleBuffer:AverageNumber() + 0.5)
-end
-
-function Library:GetPerformanceReport()
-	local PingMs = 0
-	pcall(function()
-		PingMs = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5)
-	end)
-	local MemMb = 0
-	pcall(function()
-		MemMb = Stats:GetTotalMemoryUsageMb()
-	end)
-	return {
-		FPS = self:GetAverageFPS(),
-		PingMs = PingMs,
-		MemoryMB = tonumber(string.format("%.2f", MemMb)) or 0,
-		ActiveConnections = #self.Connections,
-		ActiveKeybinds = #self._Keybinds,
-		RegisteredFlags = 0,
-	}
-end
-
-local function CountFlags(Lib)
-	local N = 0
-	for _ in pairs(Lib.Options) do
-		N += 1
-	end
-	return N
-end
-
-function Library:GetDetailedStatusText()
-	local Rep = self:GetPerformanceReport()
-	Rep.RegisteredFlags = CountFlags(self)
-	return string.format(
-		"%s | FPS: %d | Ping: %d ms | Mem: %.1f MB | Flags: %d",
-		tostring(self.Folder),
-		Rep.FPS,
-		Rep.PingMs,
-		Rep.MemoryMB,
-		Rep.RegisteredFlags
-	)
-end
-
-local ConfigAuto = {
-	AutoSaveEnabled = false,
-	AutoSaveInterval = 60,
-	LastSaveClock = 0,
-	ActiveProfile = "default",
-}
-
-function Library:SetAutoSave(Enabled, IntervalSec)
-	ConfigAuto.AutoSaveEnabled = Enabled == true
-	if type(IntervalSec) == "number" and IntervalSec >= 5 then
-		ConfigAuto.AutoSaveInterval = IntervalSec
-	end
-end
-
-Library:Connect(RunService.Heartbeat, function()
-	if not ConfigAuto.AutoSaveEnabled then return end
-	local Now = os.clock()
-	if (Now - ConfigAuto.LastSaveClock) >= ConfigAuto.AutoSaveInterval then
-		ConfigAuto.LastSaveClock = Now
-		Library:SaveConfig(ConfigAuto.ActiveProfile)
-	end
-end)
-
-function Library:ExportConfigString(Name)
-	Name = Name or ConfigAuto.ActiveProfile
-	local Data = {}
-	for Flag, O in pairs(self.Options) do
-		if O.Save ~= false then
-			local Ok, V = pcall(O.Serialize, O)
-			if Ok then Data[Flag] = V end
-		end
-	end
-	return HttpService:JSONEncode({
-		Library = "neuro.net",
-		Version = "V3",
-		Profile = Name,
-		Timestamp = os.time(),
-		Values = Data,
-	})
-end
-
-function Library:ImportConfigString(JsonStr)
-	if type(JsonStr) ~= "string" or JsonStr == "" then return false end
-	local Ok, Decoded = pcall(HttpService.JSONDecode, HttpService, JsonStr)
-	if not Ok or type(Decoded) ~= "table" then return false end
-	local Payload = type(Decoded.Values) == "table" and Decoded.Values or Decoded
-	for Flag, Val in pairs(Payload) do
-		local Opt = self.Options[Flag]
-		if Opt and Opt.Save ~= false then
-			pcall(Opt.Deserialize, Opt, Val)
-		end
-	end
-	self:Emit("ConfigImported", Decoded)
-	return true
-end
-
-local ShortcutRegistry = {}
-
-function Library:RegisterShortcut(Id, KeyCode, Action)
-	if not Id or not KeyCode or type(Action) ~= "function" then return false end
-	ShortcutRegistry[Id] = {
-		Id = Id,
-		KeyCode = KeyCode,
-		Action = Action,
-		Enabled = true,
-	}
-	return true
-end
-
-function Library:SetShortcutEnabled(Id, Enabled)
-	local Entry = ShortcutRegistry[Id]
-	if Entry then
-		Entry.Enabled = Enabled == true
-	end
-end
-
-function Library:RemoveShortcut(Id)
-	ShortcutRegistry[Id] = nil
-end
-
-Library:Connect(UserInputService.InputBegan, function(Input, Processed)
-	if Processed or Library._Listening then return end
-	if Input.UserInputType ~= Enum.UserInputType.Keyboard then return end
-	for _, Entry in pairs(ShortcutRegistry) do
-		if Entry.Enabled and Entry.KeyCode == Input.KeyCode then
-			task.spawn(Entry.Action)
-		end
-	end
-end)
-
-local Diagnostics = {}
-
-function Diagnostics.CollectInstanceTree(RootInstance, MaxDepth, CurrentDepth, Out)
-	MaxDepth = MaxDepth or 4
-	CurrentDepth = CurrentDepth or 0
-	Out = Out or {}
-	if not RootInstance or CurrentDepth > MaxDepth then return Out end
-	for _, Child in ipairs(RootInstance:GetChildren()) do
-		table.insert(Out, {
-			Name = Child.Name,
-			ClassName = Child.ClassName,
-			Depth = CurrentDepth,
-			Path = Child:GetFullName(),
-		})
-		Diagnostics.CollectInstanceTree(Child, MaxDepth, CurrentDepth + 1, Out)
-	end
-	return Out
-end
-
-function Diagnostics.CountInstancesByClass(RootInstance)
-	local Counts = {}
-	if not RootInstance then return Counts end
-	for _, Desc in ipairs(RootInstance:GetDescendants()) do
-		Counts[Desc.ClassName] = (Counts[Desc.ClassName] or 0) + 1
-	end
-	return Counts
-end
-
-function Diagnostics.FindFirstByPath(RootInstance, PathString)
-	if not RootInstance or type(PathString) ~= "string" then return nil end
-	local Cur = RootInstance
-	for Segment in string.gmatch(PathString, "[^%.]+") do
-		if not Cur then return nil end
-		Cur = Cur:FindFirstChild(Segment)
-	end
-	return Cur
-end
-
-function Diagnostics.SafeDestroy(Inst)
-	if typeof(Inst) == "Instance" and Inst.Parent then
-		pcall(function() Inst:Destroy() end)
-		return true
-	end
-	return false
-end
-
-function Diagnostics.WaitForChildTimeout(Parent, ChildName, TimeoutSec)
-	if not Parent or not ChildName then return nil end
-	local Found = Parent:FindFirstChild(ChildName)
-	if Found then return Found end
-	local Limit = tonumber(TimeoutSec) or 5
-	local Elapsed = 0
-	while Elapsed < Limit do
-		local Dt = RunService.Heartbeat:Wait()
-		Elapsed += Dt
-		Found = Parent:FindFirstChild(ChildName)
-		if Found then return Found end
-	end
-	return nil
-end
-
-Library.Diagnostics = Diagnostics
-
--- ============================================================================
--- ADDITIONAL UI WIDGET EXTENSIONS & BATCH BUILDERS
--- ============================================================================
-
-function Section:KeyValueRow(KeyText, ValueText)
-	local Holder = self:_Holder(19)
-	local KLabel = New("TextLabel", {
-		Position = UDim2.fromOffset(1, 0),
-		Size = UDim2.new(0.5, -2, 1, 0),
-		Text = tostring(KeyText or ""),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = Holder,
-	})
-	local VLabel = New("TextLabel", {
-		Position = UDim2.new(0.5, 2, 0, 0),
-		Size = UDim2.new(0.5, -3, 1, 0),
-		Text = tostring(ValueText or ""),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = Holder,
-	})
-	Bind("TextDim", function(C) KLabel.TextColor3 = C end)
-	Bind("Text", function(C) VLabel.TextColor3 = C end)
-	return {
-		Holder = Holder,
-		KeyLabel = KLabel,
-		ValueLabel = VLabel,
-		SetKey = function(_, T) KLabel.Text = tostring(T or "") end,
-		SetValue = function(_, T) VLabel.Text = tostring(T or "") end,
-	}
-end
-
-function Section:ProgressBar(Opts)
-	Opts = Opts or {}
-	local Name = Opts.Name or "Progress"
-	local Min = tonumber(Opts.Min) or 0
-	local Max = tonumber(Opts.Max) or 100
-	local Value = math.clamp(tonumber(Opts.Default) or Min, Min, Max)
-	local Suffix = Opts.Suffix or "%"
-
-	local Holder = self:_Holder(33)
-	local Lbl = Label(Holder, Name)
-	Bind("Text", function(C) Lbl.TextColor3 = C end)
-
-	local _, Fill = Box(Holder, UDim2.fromOffset(0, 17), UDim2.new(1, 0, 0, 14), { "Inline", "Outline" }, "Frame")
-	Bind("Background", function(C) Fill.BackgroundColor3 = Mul(C, 0.8) end)
-
-	local Bar = New("Frame", { Size = UDim2.fromScale(0, 1), Parent = Fill })
-	AccentFill(Bar)
-
-	local PctLbl = New("TextLabel", {
-		Size = UDim2.fromScale(1, 1),
-		TextStrokeTransparency = 0.5,
-		ZIndex = 2,
-		Parent = Fill,
-	})
-	Bind("Text", function(C) PctLbl.TextColor3 = C end)
-
-	local function Render(Instant)
-		local Span = math.max(1e-6, Max - Min)
-		local Ratio = math.clamp((Value - Min) / Span, 0, 1)
-		local DisplayVal = math.floor(Ratio * 100 + 0.5)
-		if Instant then
-			Bar.Size = UDim2.fromScale(Ratio, 1)
-		else
-			Tween(Bar, 0.14, { Size = UDim2.fromScale(Ratio, 1) })
-		end
-		PctLbl.Text = tostring(DisplayVal) .. Suffix
-	end
-
-	Render(true)
-	return {
-		Holder = Holder,
-		Get = function() return Value end,
-		Set = function(_, V)
-			Value = math.clamp(tonumber(V) or Min, Min, Max)
-			Render(false)
-		end,
-		SetLabel = function(_, T) Lbl.Text = tostring(T or Name) end,
-	}
-end
-
-function Section:Badge(Text, AccentMode)
-	local Holder = self:_Holder(20)
-	local _, Fill = Box(Holder, UDim2.new(0, 0, 0, 1), UDim2.new(1, 0, 0, 18), { "Inline", "Outline" }, "Frame")
-	Bind("Base", function(C) Fill.BackgroundColor3 = C end)
-	local Lbl = New("TextLabel", {
-		Position = UDim2.fromOffset(6, 0),
-		Size = UDim2.new(1, -12, 1, 0),
-		Text = tostring(Text or "Badge"),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = Fill,
-	})
-	Bind("*", function()
-		if AccentMode == "Accent" then
-			Lbl.TextColor3 = Theme.Accent
-		elseif AccentMode == "Risky" then
-			Lbl.TextColor3 = Theme.Risky
-		else
-			Lbl.TextColor3 = Theme.Text
-		end
-	end)
-	return {
-		Holder = Holder,
-		SetText = function(_, T) Lbl.Text = tostring(T or "") end,
-	}
-end
-
-function Section:BuildBatch(Specs)
-	if type(Specs) ~= "table" then return {} end
-	local Created = {}
-	for _, Spec in ipairs(Specs) do
-		local Kind = Spec.Type
-		if Kind == "Toggle" then
-			table.insert(Created, self:Toggle(Spec))
-		elseif Kind == "Slider" then
-			table.insert(Created, self:Slider(Spec))
-		elseif Kind == "Dropdown" then
-			table.insert(Created, self:Dropdown(Spec))
-		elseif Kind == "Textbox" then
-			table.insert(Created, self:Textbox(Spec))
-		elseif Kind == "Button" then
-			table.insert(Created, self:Button(Spec))
-		elseif Kind == "Keybind" then
-			table.insert(Created, self:Keybind(Spec))
-		elseif Kind == "Colorpicker" then
-			table.insert(Created, self:Colorpicker(Spec))
-		elseif Kind == "Label" then
-			table.insert(Created, self:Label(Spec))
-		elseif Kind == "Separator" then
-			table.insert(Created, self:Separator())
-		elseif Kind == "List" then
-			table.insert(Created, self:List(Spec))
-		elseif Kind == "ProgressBar" then
-			table.insert(Created, self:ProgressBar(Spec))
-		elseif Kind == "Badge" then
-			table.insert(Created, self:Badge(Spec.Text, Spec.Mode))
-		end
-	end
-	return Created
 end
 
 return Library
