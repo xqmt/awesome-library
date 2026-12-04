@@ -139,50 +139,6 @@ local function Tween(I, T, Props, Style, Dir)
 	return Tw
 end
 
-local function CaptureInitialTransparencies(Root)
-	local Map = {}
-	local function Record(Obj)
-		if Obj:IsA("GuiObject") then
-			Map[Obj] = { bg = Obj.BackgroundTransparency }
-			if Obj:IsA("TextLabel") or Obj:IsA("TextButton") or Obj:IsA("TextBox") then
-				Map[Obj].text = Obj.TextTransparency
-			elseif Obj:IsA("ImageLabel") or Obj:IsA("ImageButton") then
-				Map[Obj].image = Obj.ImageTransparency
-			end
-		end
-	end
-	Record(Root)
-	for _, D in Root:GetDescendants() do
-		Record(D)
-	end
-	return Map
-end
-
-local function FadePopupElements(Root, Dur, Mode, Map)
-	local EasingStyle = Mode == "In" and Enum.EasingStyle.Quad or Enum.EasingStyle.Quart
-	local EasingDir = Mode == "In" and Enum.EasingDirection.In or Enum.EasingDirection.Out
-
-	local function Apply(Obj)
-		local Saved = Map and Map[Obj]
-		if Obj:IsA("GuiObject") then
-			local TargetBg = Mode == "Out" and (Saved and Saved.bg or 0) or 1
-			Tween(Obj, Dur, { BackgroundTransparency = TargetBg }, EasingStyle, EasingDir)
-		end
-		if Obj:IsA("TextLabel") or Obj:IsA("TextButton") or Obj:IsA("TextBox") then
-			local TargetText = Mode == "Out" and (Saved and Saved.text or 0) or 1
-			Tween(Obj, Dur, { TextTransparency = TargetText }, EasingStyle, EasingDir)
-		elseif Obj:IsA("ImageLabel") or Obj:IsA("ImageButton") then
-			local TargetImg = Mode == "Out" and (Saved and Saved.image or 0) or 1
-			Tween(Obj, Dur, { ImageTransparency = TargetImg }, EasingStyle, EasingDir)
-		end
-	end
-
-	Apply(Root)
-	for _, D in Root:GetDescendants() do
-		Apply(D)
-	end
-end
-
 local function MakeGlow(Parent, ZIndex, Padding, ThemeKey, Transparency)
 	local Pad = Padding or 10
 	local Glow = New("ImageLabel", {
@@ -325,30 +281,32 @@ function Library:ClosePopup()
 	local P = self._Popup
 	if not P then return end
 	self._Popup = nil
+	if P.OnClose then pcall(P.OnClose) end
 	if P.Closing then return end
 	P.Closing = true
-	if P.OnClose then pcall(P.OnClose) end
-	local Dur = math.clamp((Library.TweenTime or 0.3) * 0.5, 0.1, 0.22)
+	local Dur = math.clamp((Library.TweenTime or 0.3) * 0.45, 0.08, 0.18)
 	if P.Frame and P.Frame.Parent then
 		local GoalPos = P.TargetPos and UDim2.fromOffset(P.TargetPos.X.Offset, P.TargetPos.Y.Offset - 4) or P.Frame.Position
-		Tween(P.Frame, Dur, { Position = GoalPos }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		FadePopupElements(P.Frame, Dur, "In", P.AlphaMap)
+		Tween(P.Frame, Dur, { Position = GoalPos, BackgroundTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		for _, D in P.Frame:GetDescendants() do
+			if D:IsA("GuiObject") then
+				Tween(D, Dur, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			end
+			if D:IsA("TextLabel") or D:IsA("TextButton") or D:IsA("TextBox") then
+				Tween(D, Dur, { TextTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			elseif D:IsA("ImageLabel") or D:IsA("ImageButton") then
+				Tween(D, Dur, { ImageTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			end
+		end
 		task.delay(Dur + 0.02, function()
 			if P.Frame and P.Frame.Parent then P.Frame:Destroy() end
 		end)
 	end
 end
 
-function Library:OpenPopup(Frame, Owner, OnClose, TargetPos, AlphaMap)
+function Library:OpenPopup(Frame, Owner, OnClose, TargetPos)
 	self:ClosePopup()
-	self._Popup = {
-		Frame = Frame,
-		Owner = Owner,
-		OnClose = OnClose,
-		TargetPos = TargetPos or Frame.Position,
-		AlphaMap = AlphaMap,
-		Closing = false,
-	}
+	self._Popup = { Frame = Frame, Owner = Owner, OnClose = OnClose, TargetPos = TargetPos or Frame.Position, Closing = false }
 end
 
 Library:Connect(UserInputService.InputChanged, function(I)
@@ -418,6 +376,9 @@ local function OptionPopup(Anchor, Options, IsSel, OnPick, KeepOpen, OnClose, Mi
 	PF.BackgroundColor3 = Theme.Background
 	PF.ClipsDescendants = true
 
+	local Dur = math.clamp((Library.TweenTime or 0.3) * 0.55, 0.1, 0.22)
+	Tween(P, Dur, { Position = TargetPos }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+
 	local SF = New("ScrollingFrame", {
 		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, CanvasSize = UDim2.fromOffset(0, N * RowH),
 		ScrollBarThickness = N > MaxRows and 1 or 0, ScrollBarImageColor3 = Mul(Theme.Accent, 0.56),
@@ -434,9 +395,10 @@ local function OptionPopup(Anchor, Options, IsSel, OnPick, KeepOpen, OnClose, Mi
 	for Idx, O in Options do
 		local R = New("TextButton", {
 			Size = UDim2.new(1, 0, 0, RowH), Text = tostring(O), TextXAlignment = Enum.TextXAlignment.Left,
-			BackgroundColor3 = Theme.Base, BackgroundTransparency = 1, LayoutOrder = Idx, Parent = SF,
+			BackgroundColor3 = Theme.Base, BackgroundTransparency = 1, TextTransparency = 1, LayoutOrder = Idx, Parent = SF,
 		})
 		New("UIPadding", { PaddingLeft = UDim.new(0, 6), Parent = R })
+		Tween(R, Dur, { TextTransparency = 0 }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 		R.MouseEnter:Connect(function() Tween(R, 0.1, { BackgroundTransparency = 0 }) end)
 		R.MouseLeave:Connect(function() Tween(R, 0.12, { BackgroundTransparency = 1 }) end)
 		R.MouseButton1Click:Connect(function()
@@ -446,14 +408,7 @@ local function OptionPopup(Anchor, Options, IsSel, OnPick, KeepOpen, OnClose, Mi
 		Rows[O] = R
 	end
 	Paint()
-
-	local AlphaMap = CaptureInitialTransparencies(P)
-	FadePopupElements(P, 0.01, "In", AlphaMap)
-	local Dur = math.clamp((Library.TweenTime or 0.3) * 0.55, 0.1, 0.24)
-	Tween(P, Dur, { Position = TargetPos }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-	FadePopupElements(P, Dur, "Out", AlphaMap)
-
-	Library:OpenPopup(P, Anchor, OnClose, TargetPos, AlphaMap)
+	Library:OpenPopup(P, Anchor, OnClose, TargetPos)
 	return P
 end
 
@@ -467,11 +422,7 @@ local function MakeKeybind(Parent, Opts, Flag, Name, Handler)
 	L:GetPropertyChangedSignal("TextBounds"):Connect(function()
 		Btn.Size = UDim2.fromOffset(math.max(L.TextBounds.X + 18, 19), 19)
 	end)
-	function B:Render()
-		local Listening = Library._Listening == self
-		L.Text = Listening and "..." or KeyName(self.Key)
-		Tween(L, 0.12, { TextColor3 = Listening and Theme.Accent or Theme.Text })
-	end
+	function B:Render() L.Text = (Library._Listening == self) and "..." or KeyName(self.Key) end
 	function B:Matches(I)
 		local K = self.Key
 		if not K then return false end
@@ -589,9 +540,7 @@ local function MakeColor(Parent, Opts, Flag)
 		local VP = Overlay.AbsoluteSize
 		local X = math.clamp(A.X + 24, 0, VP.X - PW)
 		local Y = math.clamp(A.Y, 0, VP.Y - PH)
-		local StartPos = UDim2.fromOffset(X, Y - 4)
-		local TargetPos = UDim2.fromOffset(X, Y)
-		local P, PF = Box(Overlay, StartPos, UDim2.fromOffset(PW, PH), { "Outline", "Inline" }, "Frame", true)
+		local P, PF = Box(Overlay, UDim2.fromOffset(X, Y), UDim2.fromOffset(PW, PH), { "Outline", "Inline" }, "Frame", true)
 		PF.BackgroundColor3 = Theme.Base
 
 		local Line = New("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Theme.Accent, ZIndex = 3, Parent = PF })
@@ -655,13 +604,6 @@ local function MakeColor(Parent, Opts, Flag)
 			RBL.TextColor3 = Rainbow and Theme.Text or Theme.TextDim
 		end
 		Popup()
-
-		local AlphaMap = CaptureInitialTransparencies(P)
-		FadePopupElements(P, 0.01, "In", AlphaMap)
-		local Dur = math.clamp((Library.TweenTime or 0.3) * 0.55, 0.1, 0.24)
-		Tween(P, Dur, { Position = TargetPos }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-		FadePopupElements(P, Dur, "Out", AlphaMap)
-
 		local function Drag(Which, Frame)
 			local function Upd()
 				local M = MousePos()
@@ -684,7 +626,7 @@ local function MakeColor(Parent, Opts, Flag)
 			if Ok and C then H, S, V = C:ToHSV(); Changed() else Popup() end
 		end)
 		RB.MouseButton1Click:Connect(function() Rainbow = not Rainbow; Popup() end)
-		Library:OpenPopup(P, Btn, function() Popup = nil end, TargetPos, AlphaMap)
+		Library:OpenPopup(P, Btn, function() Popup = nil end)
 	end
 	Btn.MouseButton1Click:Connect(Open)
 	Paint()
@@ -844,32 +786,14 @@ function Section:Slider(Opts)
 	local ValLbl = New("TextLabel", { Size = UDim2.fromScale(1, 1), TextStrokeTransparency = 0.5, ZIndex = 2, Parent = Fill })
 	Bind("Text", function(C) ValLbl.TextColor3 = C end)
 
-	local TargetAlpha = Max == Min and 0 or math.clamp((Value - Min) / (Max - Min), 0, 1)
-	local CurAlpha = TargetAlpha
-
 	local function Round(V) local M = 10 ^ Dec; return math.floor(V * M + 0.5) / M end
 	local function Fmt(V) return (Dec > 0 and string.format("%." .. Dec .. "f", V) or tostring(math.floor(V + 0.5))) .. Suffix end
-	local function ApplyAlpha(A)
-		CurAlpha = math.clamp(A, 0, 1)
-		Prog.Size = UDim2.fromScale(CurAlpha, 1)
-		SliderGlow.Visible = CurAlpha > 0.001
-	end
 	local function Render(Instant)
-		TargetAlpha = Max == Min and 0 or math.clamp((Value - Min) / (Max - Min), 0, 1)
-		if Instant then ApplyAlpha(TargetAlpha) end
+		local P = Max == Min and 0 or (Value - Min) / (Max - Min)
+		SliderGlow.Visible = P > 0.001
+		if Instant then Prog.Size = UDim2.fromScale(P, 1) else Tween(Prog, 0.08, { Size = UDim2.fromScale(P, 1) }) end
 		ValLbl.Text = Fmt(Value)
 	end
-
-	Library:Connect(RunService.RenderStepped, function(Dt)
-		if not Holder.Parent then return end
-		local Speed = math.clamp(14 + (1 - math.clamp(Library.TweenTime or 0.3, 0, 1)) * 18, 12, 32)
-		local Alpha = 1 - math.exp(-Speed * math.min(Dt, 0.05))
-		local NextA = CurAlpha + (TargetAlpha - CurAlpha) * Alpha
-		if math.abs(TargetAlpha - NextA) < 0.0005 then NextA = TargetAlpha end
-		if math.abs(NextA - CurAlpha) > 0.00001 or SliderGlow.Visible ~= (NextA > 0.001) then
-			ApplyAlpha(NextA)
-		end
-	end)
 
 	local Obj = { Type = "Slider", Holder = Holder }
 	function Obj:Get() return Value end
@@ -878,7 +802,7 @@ function Section:Slider(Opts)
 		if V == Value then return end
 		Value = V
 		Library.Flags[Flag] = V
-		Render(false)
+		Render()
 		task.spawn(Callback, V)
 	end
 	Bar.MouseButton1Down:Connect(function()
@@ -1322,27 +1246,15 @@ function Tab:Section(Opts)
 end
 
 function Tab:SelectSub(Sub)
-	self._SubToken = (self._SubToken or 0) + 1
-	local Token = self._SubToken
-	local Dur = math.clamp((Library.TweenTime or 0.3) * 0.45, 0.08, 0.18)
-
 	for _, S in self.SubTabs do
 		local A = S == Sub
 		S.Active = A
-		if A then
-			S.Page.Frame.Visible = true
-		else
-			task.delay(Dur, function()
-				if self._SubToken == Token and not S.Active and S.Page.Frame.Parent then
-					S.Page.Frame.Visible = false
-				end
-			end)
-		end
-		Tween(S.Button, Dur, { Size = UDim2.new(S.Button.Size.X.Scale, S.Button.Size.X.Offset, 0, A and 27 or 26) })
-		Tween(S.Mid, Dur, { Size = UDim2.new(1, -2, 1, A and -1 or -2) })
-		Tween(S.Fill, Dur, { Size = UDim2.new(1, -2, 1, A and -1 or -2) })
+		S.Page.Frame.Visible = A
+		S.Button.Size = UDim2.new(S.Button.Size.X.Scale, S.Button.Size.X.Offset, 0, A and 27 or 26)
+		S.Mid.Size = UDim2.new(1, -2, 1, A and -1 or -2)
+		S.Fill.Size = UDim2.new(1, -2, 1, A and -1 or -2)
 		S.Gap.Visible = A
-		Tween(S.Label, Dur, { TextColor3 = A and Theme.Accent or Theme.TextTab })
+		S.Label.TextColor3 = A and Theme.Accent or Theme.TextTab
 	end
 	self.ActiveSub = Sub
 	Library:ClosePopup()
@@ -1373,8 +1285,8 @@ function Tab:SubTab(Opts)
 	Sub.Page = MakePage(self.Window, self.Container, 33)
 	function Sub:Section(O) return self.Page:Section(O) end
 	Btn.MouseButton1Click:Connect(function() self:SelectSub(Sub) end)
-	Btn.MouseEnter:Connect(function() if not Sub.Active then Tween(Lbl, 0.12, { TextColor3 = Theme.Text }) end end)
-	Btn.MouseLeave:Connect(function() if not Sub.Active then Tween(Lbl, 0.12, { TextColor3 = Theme.TextTab }) end end)
+	Btn.MouseEnter:Connect(function() if not Sub.Active then Lbl.TextColor3 = Theme.Text end end)
+	Btn.MouseLeave:Connect(function() if not Sub.Active then Lbl.TextColor3 = Theme.TextTab end end)
 	table.insert(self.SubTabs, Sub)
 	local N = #self.SubTabs
 	for I, S in self.SubTabs do
@@ -1391,7 +1303,7 @@ Window.__index = Window
 function Library:Window(Opts)
 	Opts = Opts or {}
 	local W, H = Opts.Width or 564, Opts.Height or 694
-	local Win = setmetatable({ Tabs = {}, Searchables = {}, Library = self, Opts = Opts, _VisToken = 0, _TabToken = 0 }, Window)
+	local Win = setmetatable({ Tabs = {}, Searchables = {}, Library = self, Opts = Opts, _VisToken = 0 }, Window)
 	self.Window = Win
 
 	local Root = New("CanvasGroup", {
@@ -1651,23 +1563,11 @@ function Library:Window(Opts)
 end
 
 function Window:SelectTab(T)
-	self._TabToken += 1
-	local Token = self._TabToken
-	local Dur = math.clamp((Library.TweenTime or 0.3) * 0.5, 0.1, 0.22)
-
 	for _, X in self.Tabs do
 		local A = X == T
 		X.Active = A
-		if A then
-			X.Container.Visible = true
-		else
-			task.delay(Dur, function()
-				if self._TabToken == Token and not X.Active and X.Container.Parent then
-					X.Container.Visible = false
-				end
-			end)
-		end
-		Tween(X.Label, Dur, { TextColor3 = A and Theme.Accent or Theme.TextTab })
+		X.Container.Visible = A
+		X.Label.TextColor3 = A and Theme.Accent or Theme.TextTab
 	end
 	self.Active = T
 	Library:ClosePopup()
@@ -1684,8 +1584,8 @@ function Window:Tab(Opts)
 	T.Label = New("TextLabel", { Size = UDim2.fromScale(1, 1), Text = T.Name, TextColor3 = Theme.TextTab, Parent = Fill })
 	T.Container = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = self.Content })
 	Btn.MouseButton1Click:Connect(function() self:SelectTab(T) end)
-	Btn.MouseEnter:Connect(function() if not T.Active then Tween(T.Label, 0.12, { TextColor3 = Theme.Text }) end end)
-	Btn.MouseLeave:Connect(function() if not T.Active then Tween(T.Label, 0.12, { TextColor3 = Theme.TextTab }) end end)
+	Btn.MouseEnter:Connect(function() if not T.Active then T.Label.TextColor3 = Theme.Text end end)
+	Btn.MouseLeave:Connect(function() if not T.Active then T.Label.TextColor3 = Theme.TextTab end end)
 	table.insert(self.Tabs, T)
 	self:_LayoutTabs()
 	if #self.Tabs == 1 then self:SelectTab(T) end
