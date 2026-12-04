@@ -16,7 +16,7 @@ Library.NotifyPosition = "Top Right"
 local Win = Library:Window({
 	Title = "neuro.net",
 	Version = "beta",
-	Game = "Counter strike 2",
+	Game = "bloxstrike",
 	Width = 564,
 	Height = 694,
 	BorderSpeed = 0.035,
@@ -262,9 +262,9 @@ SkinsModelRight:Slider({ Name = "Viewmodel FOV", Flag = "ViewmodelFOV", Min = 50
 
 Library:SettingsTab(Win, {
 	Name = "Settings",
-	Game = "counter strike 2",
+	Game = "bloxstrike",
 	License = "neuro.net",
-	Credits = { "- xqmt", "- gamesense" },
+	Credits = { "- xqmt", "- qlnt" },
 })
 
 Library:Notify("neuro.net loaded!", 3, Theme.Accent)
