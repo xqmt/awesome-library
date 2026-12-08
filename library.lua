@@ -139,7 +139,7 @@ local function Tween(I, T, Props, Style, Dir)
 	return Tw
 end
 
-local function MakeGlow(Parent, ZIndex, Padding, ThemeKey, Transparency)
+local function MakeGlow(Parent, ZIndex, Padding, ThemeKey, Transparency, CustomColor)
 	local Pad = Padding or 10
 	local Glow = New("ImageLabel", {
 		Name = "Glow",
@@ -147,14 +147,14 @@ local function MakeGlow(Parent, ZIndex, Padding, ThemeKey, Transparency)
 		ScaleType = Enum.ScaleType.Slice,
 		SliceCenter = Rect.new(Vector2.new(21, 21), Vector2.new(79, 79)),
 		BackgroundTransparency = 1,
-		ImageColor3 = ThemeKey and Theme[ThemeKey] or Theme.Accent,
+		ImageColor3 = CustomColor or (ThemeKey and Theme[ThemeKey] or Theme.Accent),
 		ImageTransparency = Transparency or 0.72,
 		Position = UDim2.new(0, -Pad, 0, -Pad),
 		Size = UDim2.new(1, Pad * 2, 1, Pad * 2),
 		ZIndex = ZIndex or math.max(1, (Parent.ZIndex or 2) - 1),
 		Parent = Parent,
 	})
-	if ThemeKey then
+	if not CustomColor and ThemeKey then
 		Bind(ThemeKey, function(C)
 			Glow.ImageColor3 = GlowOf(C)
 		end)
@@ -264,6 +264,8 @@ Library.Gui = Gui
 
 local Overlay = New("Frame", { Name = "Overlay", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 50, Parent = Gui })
 Library.Overlay = Overlay
+
+local Stash = New("Folder", { Name = "SubToggleStash", Parent = Gui })
 
 local function MousePos() return UserInputService:GetMouseLocation() + Overlay.AbsolutePosition end
 
@@ -634,39 +636,18 @@ local function MakeColor(Parent, Opts, Flag)
 	return Obj
 end
 
-local Section = {}
-Section.__index = Section
+local ControlHost = {}
+ControlHost.__index = ControlHost
 
-local function MakeSection(Window, Column, Opts)
-	local Outer, Fill = AutoBox(Column, UDim2.new(1, -4, 0, 0), { "Outline", "Inline" })
-	Outer.LayoutOrder = NextOrder()
-	Bind("Base", function(C) Fill.BackgroundColor3 = C end)
-	New("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = Fill })
-	local Header = New("Frame", { Size = UDim2.new(1, 0, 0, 23), BackgroundTransparency = 1, LayoutOrder = 0, Parent = Fill })
-	local Line = New("Frame", { Size = UDim2.new(1, 0, 0, 1), Parent = Header })
-	New("UIGradient", { Transparency = EdgeFade, Parent = Line })
-	Bind("Accent", function(C) Line.BackgroundColor3 = C end)
-	local Title = New("TextLabel", {
-		Position = UDim2.fromOffset(4, 2), Size = UDim2.new(1, -8, 0, 16),
-		Text = Opts.Name or "Section", TextXAlignment = Enum.TextXAlignment.Left, Parent = Header,
-	})
-	Bind("*", function() Title.TextColor3 = Opts.Risky and Theme.Risky or Theme.Text end)
-	local Body = New("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1, Parent = Fill })
-	New("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5), PaddingBottom = UDim.new(0, 3), Parent = Body })
-	New("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = Body })
-	return setmetatable({
-		Window = Window, Name = Opts.Name or "Section", Side = Opts.Side, Risky = Opts.Risky,
-		Frame = Outer, Body = Body, Title = Title,
-	}, Section)
-end
-
-function Section:_Holder(Height)
+function ControlHost:_Holder(Height)
 	return New("Frame", { Size = UDim2.new(1, 0, 0, Height), BackgroundTransparency = 1, LayoutOrder = NextOrder(), Parent = self.Body })
 end
 
-function Section:_Register(Name, Holder, Opts)
+function ControlHost:_Register(Name, Holder, Opts)
 	local Entry = { Name = Name or "", Holder = Holder, Section = self }
-	if not Opts.NoSearch then table.insert(self.Window.Searchables, Entry) end
+	if self.Window and self.Window.Searchables and not Opts.NoSearch then
+		table.insert(self.Window.Searchables, Entry)
+	end
 	if Opts.Dependency then
 		local D = Opts.Dependency
 		local function Upd() Holder.Visible = (D:Get() and (not D.Holder or D.Holder.Visible)) and true or false end
@@ -684,7 +665,7 @@ local function Addons(Holder)
 	})
 	New("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right,
-		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, -3), SortOrder = Enum.SortOrder.LayoutOrder, Parent = A,
+		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder, Parent = A,
 	})
 	return A
 end
@@ -696,7 +677,7 @@ local function Label(Holder, Text, X)
 	})
 end
 
-function Section:Toggle(Opts)
+function ControlHost:Toggle(Opts)
 	Opts = Opts or {}
 	local Name = Opts.Name or "Toggle"
 	local Flag = Opts.Flag or Name
@@ -757,6 +738,174 @@ function Section:Toggle(Opts)
 		table.insert(self.Colorpickers, C)
 		return self
 	end
+
+	function Obj:AddSubToggle(SubOpts)
+		SubOpts = SubOpts or {}
+		local SubTitle = tostring(SubOpts.Title or SubOpts.Name or (Name .. " Settings"))
+		local IconId = tostring(SubOpts.Icon or "rbxassetid://119272701363828")
+		if not IconId:find("://") then IconId = "rbxassetid://" .. IconId end
+
+		local SubBtn, SubFill = Box(Add, UDim2.new(), UDim2.fromOffset(19, 19), { "Outline", "Inline" }, "TextButton")
+		SubBtn.LayoutOrder = NextOrder()
+		Bind("Background", function(C) SubFill.BackgroundColor3 = C end)
+
+		local GearIcon = New("ImageLabel", {
+			Name = "SettingIcon",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(12, 12),
+			BackgroundTransparency = 1,
+			Image = IconId,
+			ImageColor3 = Color3.new(1, 1, 1),
+			ScaleType = Enum.ScaleType.Fit,
+			ZIndex = 4,
+			Parent = SubFill,
+		})
+		local IconGlow = MakeGlow(GearIcon, 2, 7, nil, 0.55, Color3.new(1, 1, 1))
+
+		local SubBody = New("Frame", {
+			Name = "SubToggleBody",
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			Parent = Stash,
+		})
+		New("UIPadding", {
+			PaddingTop = UDim.new(0, 3),
+			PaddingBottom = UDim.new(0, 4),
+			PaddingLeft = UDim.new(0, 6),
+			PaddingRight = UDim.new(0, 6),
+			Parent = SubBody,
+		})
+		New("UIListLayout", {
+			Padding = UDim.new(0, 2),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Parent = SubBody,
+		})
+
+		local SubController = setmetatable({
+			Window = self.Window,
+			Name = SubTitle,
+			Body = SubBody,
+			Button = SubBtn,
+			Icon = GearIcon,
+			Glow = IconGlow,
+			Open = false,
+		}, ControlHost)
+
+		local function PaintSub(IsOpen, IsHover)
+			local TargetGlow = IsOpen and 0.25 or (IsHover and 0.38 or 0.58)
+			local TargetRot = IsOpen and 45 or 0
+			Tween(IconGlow, 0.14, { ImageTransparency = TargetGlow })
+			Tween(GearIcon, 0.16, { Rotation = TargetRot })
+		end
+
+		local SubHover = false
+		SubBtn.MouseEnter:Connect(function()
+			SubHover = true
+			PaintSub(SubController.Open, true)
+		end)
+		SubBtn.MouseLeave:Connect(function()
+			SubHover = false
+			PaintSub(SubController.Open, false)
+		end)
+
+		local function OpenSubPopup()
+			if Library._Popup and Library._Popup.Owner == SubBtn and not Library._Popup.Closing then
+				Library:ClosePopup()
+				return
+			end
+
+			local PW = SubOpts.Width or 210
+			local MaxH = SubOpts.MaxHeight or 240
+			local TopH = 21
+			local A = SubBtn.AbsolutePosition - Overlay.AbsolutePosition
+			local Sz = SubBtn.AbsoluteSize
+			local VP = Overlay.AbsoluteSize
+
+			local ContentH = 0
+			for _, Child in SubBody:GetChildren() do
+				if Child:IsA("GuiObject") and Child.Visible then
+					ContentH += Child.AbsoluteSize.Y + 2
+				end
+			end
+			if ContentH <= 0 then ContentH = 28 end
+			local BodyH = math.clamp(ContentH + 10, 24, MaxH)
+			local PH = TopH + BodyH + 4
+
+			local X = math.clamp(A.X + Sz.X - PW, 4, math.max(4, VP.X - PW - 4))
+			local Y = A.Y + Sz.Y + 2
+			if Y + PH > VP.Y - 4 then
+				Y = math.clamp(A.Y - PH - 2, 4, math.max(4, VP.Y - PH - 4))
+			end
+
+			local TargetPos = UDim2.fromOffset(X, Y)
+			local StartPos = UDim2.fromOffset(X, Y - 4)
+			local P, PF = Box(Overlay, StartPos, UDim2.fromOffset(PW, PH), { "Outline", "Inline" }, "Frame", true)
+			PF.BackgroundColor3 = Theme.Base
+			PF.ClipsDescendants = true
+
+			local Line = New("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Theme.Accent, ZIndex = 4, Parent = PF })
+			New("UIGradient", { Transparency = EdgeFade, Parent = Line })
+			Bind("Accent", function(C) Line.BackgroundColor3 = C end)
+
+			local Header = New("Frame", { Size = UDim2.new(1, 0, 0, TopH), BackgroundTransparency = 1, ZIndex = 3, Parent = PF })
+			local TitleLbl = New("TextLabel", {
+				Position = UDim2.fromOffset(6, 1),
+				Size = UDim2.new(1, -12, 1, -1),
+				Text = SubTitle,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				ZIndex = 4,
+				Parent = Header,
+			})
+			Bind("Text", function(C) TitleLbl.TextColor3 = C end)
+
+			local Sep = New("Frame", { Position = UDim2.fromOffset(0, TopH), Size = UDim2.new(1, 0, 0, 1), ZIndex = 3, Parent = PF })
+			Bind("Outline", function(C) Sep.BackgroundColor3 = C end)
+
+			local SF = New("ScrollingFrame", {
+				Position = UDim2.fromOffset(0, TopH + 1),
+				Size = UDim2.new(1, 0, 1, -(TopH + 1)),
+				BackgroundTransparency = 1,
+				CanvasSize = UDim2.new(),
+				AutomaticCanvasSize = Enum.AutomaticSize.Y,
+				ScrollingDirection = Enum.ScrollingDirection.Y,
+				ScrollBarThickness = 1,
+				TopImage = "rbxasset://textures/ui/Scroll/scroll-middle.png",
+				MidImage = "rbxasset://textures/ui/Scroll/scroll-middle.png",
+				BottomImage = "rbxasset://textures/ui/Scroll/scroll-middle.png",
+				ZIndex = 3,
+				Parent = PF,
+			})
+			Bind("Accent", function(C) SF.ScrollBarImageColor3 = Mul(C, 0.56) end)
+
+			SubBody.Size = UDim2.new(1, 0, 0, 0)
+			SubBody.AutomaticSize = Enum.AutomaticSize.Y
+			SubBody.Parent = SF
+
+			SubController.Open = true
+			PaintSub(true, SubHover)
+
+			local Dur = math.clamp((Library.TweenTime or 0.3) * 0.55, 0.1, 0.22)
+			Tween(P, Dur, { Position = TargetPos }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+
+			Library:OpenPopup(P, SubBtn, function()
+				SubController.Open = false
+				if SubBody and SubBody.Parent then
+					SubBody.Parent = Stash
+				end
+				PaintSub(false, SubHover)
+			end, TargetPos)
+		end
+
+		SubBtn.MouseButton1Click:Connect(OpenSubPopup)
+		self.SubToggle = SubController
+		return SubController
+	end
+
+	Obj.AddSettings = Obj.AddSubToggle
+
 	Hit.MouseButton1Click:Connect(function() Obj:Set(not State) end)
 	Hit.MouseEnter:Connect(function() Hover = true; Render(false) end)
 	Hit.MouseLeave:Connect(function() Hover = false; Render(false) end)
@@ -765,7 +914,7 @@ function Section:Toggle(Opts)
 	return Obj
 end
 
-function Section:Slider(Opts)
+function ControlHost:Slider(Opts)
 	Opts = Opts or {}
 	local Name = Opts.Name or "Slider"
 	local Flag = Opts.Flag or Name
@@ -820,7 +969,7 @@ function Section:Slider(Opts)
 	return Obj
 end
 
-function Section:Dropdown(Opts)
+function ControlHost:Dropdown(Opts)
 	Opts = Opts or {}
 	local Name = Opts.Name or "Dropdown"
 	local Flag = Opts.Flag or Name
@@ -918,7 +1067,7 @@ function Section:Dropdown(Opts)
 	return Obj
 end
 
-function Section:Textbox(Opts)
+function ControlHost:Textbox(Opts)
 	Opts = Opts or {}
 	local Name = Opts.Name
 	local Flag = Opts.Flag or Name or ("Textbox" .. NextOrder())
@@ -963,7 +1112,7 @@ function Section:Textbox(Opts)
 	return Obj
 end
 
-function Section:Button(Opts)
+function ControlHost:Button(Opts)
 	Opts = Opts or {}
 	local Holder = self:_Holder(23)
 	local Entry = self:_Register(Opts.Name, Holder, Opts)
@@ -1013,7 +1162,7 @@ function Section:Button(Opts)
 	return Obj
 end
 
-function Section:Keybind(Opts)
+function ControlHost:Keybind(Opts)
 	Opts = Opts or {}
 	local Name = Opts.Name or "Keybind"
 	local Flag = Opts.Flag or Name
@@ -1044,7 +1193,7 @@ function Section:Keybind(Opts)
 	return Obj
 end
 
-function Section:Colorpicker(Opts)
+function ControlHost:Colorpicker(Opts)
 	Opts = Opts or {}
 	local Name = Opts.Name or Opts.Title or "Color"
 	local Holder = self:_Holder(22)
@@ -1056,7 +1205,7 @@ function Section:Colorpicker(Opts)
 	return C
 end
 
-function Section:Label(Opts)
+function ControlHost:Label(Opts)
 	if type(Opts) == "string" then Opts = { Text = Opts } end
 	Opts = Opts or {}
 	local Holder = self:_Holder(0)
@@ -1074,7 +1223,7 @@ function Section:Label(Opts)
 	return Obj
 end
 
-function Section:Separator()
+function ControlHost:Separator()
 	local Holder = self:_Holder(9)
 	local A = New("Frame", { Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, 0, 0, 1), Parent = Holder })
 	local B = New("Frame", { Position = UDim2.fromOffset(0, 5), Size = UDim2.new(1, 0, 0, 1), Parent = Holder })
@@ -1083,7 +1232,7 @@ function Section:Separator()
 	return { Holder = Holder }
 end
 
-function Section:List(Opts)
+function ControlHost:List(Opts)
 	Opts = Opts or {}
 	local Name = Opts.Name or "List"
 	local Flag = Opts.Flag or Name
@@ -1169,7 +1318,7 @@ function Section:List(Opts)
 	return Obj
 end
 
-function Section:PlayerList(Opts)
+function ControlHost:PlayerList(Opts)
 	Opts = Opts or {}
 	local Query, Map, L = "", {}, nil
 	local function Build()
@@ -1203,6 +1352,29 @@ function Section:PlayerList(Opts)
 		Get = function() return Map[L:Get()] end,
 		Refresh = Build,
 	}
+end
+
+local function MakeSection(Window, Column, Opts)
+	local Outer, Fill = AutoBox(Column, UDim2.new(1, -4, 0, 0), { "Outline", "Inline" })
+	Outer.LayoutOrder = NextOrder()
+	Bind("Base", function(C) Fill.BackgroundColor3 = C end)
+	New("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = Fill })
+	local Header = New("Frame", { Size = UDim2.new(1, 0, 0, 23), BackgroundTransparency = 1, LayoutOrder = 0, Parent = Fill })
+	local Line = New("Frame", { Size = UDim2.new(1, 0, 0, 1), Parent = Header })
+	New("UIGradient", { Transparency = EdgeFade, Parent = Line })
+	Bind("Accent", function(C) Line.BackgroundColor3 = C end)
+	local Title = New("TextLabel", {
+		Position = UDim2.fromOffset(4, 2), Size = UDim2.new(1, -8, 0, 16),
+		Text = Opts.Name or "Section", TextXAlignment = Enum.TextXAlignment.Left, Parent = Header,
+	})
+	Bind("*", function() Title.TextColor3 = Opts.Risky and Theme.Risky or Theme.Text end)
+	local Body = New("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1, Parent = Fill })
+	New("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5), PaddingBottom = UDim.new(0, 3), Parent = Body })
+	New("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = Body })
+	return setmetatable({
+		Window = Window, Name = Opts.Name or "Section", Side = Opts.Side, Risky = Opts.Risky,
+		Frame = Outer, Body = Body, Title = Title,
+	}, ControlHost)
 end
 
 local Page = {}
